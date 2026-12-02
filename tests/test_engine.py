@@ -216,6 +216,27 @@ class EngineIntegrationTests(unittest.TestCase):
         self.assertFalse((self.root / "out/fpga-flow").exists())
         self.assertFalse((self.root / "out/counter.txt").exists())
 
+    def test_stage_command_receives_active_fpga_flow_pythonpath(self) -> None:
+        stage = {
+            "kind": "build",
+            "needs": [],
+            "inputs": [],
+            "outputs": [],
+            "toolchains": [],
+            "command": [
+                sys.executable, "-c",
+                "import os; print(os.environ['FPGA_FLOW_PYTHONPATH'])",
+            ],
+        }
+        engine = self._engine({"hardware": stage})
+
+        result = engine.build("hardware")
+
+        run_dir = engine.store.run_path(result["stages"][0]["run_id"]).parent
+        output = (run_dir / "stdout.log").read_text(encoding="utf-8")
+        expected = str(Path(__file__).resolve().parents[1] / "src")
+        self.assertIn(expected, output)
+
     def test_build_cache_hit_rehashes_outputs_and_does_not_rerun_command(self) -> None:
         engine = self._engine({"hardware": _count_stage("out/hardware.bit")})
         first = engine.build("hardware")

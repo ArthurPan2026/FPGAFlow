@@ -78,6 +78,9 @@ kind = artifact_import 节点从前置项目的成功运行记录中找到 relea
 
 项目阶段按输入内容、依赖产物、工具链版本和阶段配置计算指纹。FPGAFlow 检查最近 500 条成功运行记录，找到指纹相同且输出哈希有效的产物。较新的运行记录失效时，仍可复用更早的匹配产物。
 
+
+command adapter 会收到 `FPGA_FLOW_PYTHONPATH`，指向正在运行的 FPGAFlow Python 包目录。跨项目适配器可据此调用同一版本的输入指纹和产物校验 API。
+
 `mutable_inputs` 声明 Vivado 阶段会写回的工程元数据，例如 `.bd`、`.xci` 和 `.xpr`。FPGAFlow 只接受清单明确列出的文件发生变化，并按阶段结束后的内容保存指纹。空列表不进入阶段指纹，保持旧缓存兼容。Vivado 运行目录中的临时 Tcl hook 由已追踪的模板和策略生成，不作为设计源文件。
 
 GBA 的硬件指纹包含器件、板卡、顶层、Vivado 版本、设计源文件和配方版本。匹配的 DCP（Design Checkpoint，设计检查点）还要通过 SHA-256 核验。Vivado 将对应 run 的 `NEEDS_REFRESH` 设为 `false` 后，可从已完成阶段继续。
