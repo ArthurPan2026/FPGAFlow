@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from typing import Any, Mapping
 
+import fpga_flow.engine as engine_module
 from fpga_flow.cli import main
 from fpga_flow.config import load_profile
 from fpga_flow.engine import FlowEngine, FlowError
@@ -234,8 +235,8 @@ class EngineIntegrationTests(unittest.TestCase):
 
         run_dir = engine.store.run_path(result["stages"][0]["run_id"]).parent
         output = (run_dir / "stdout.log").read_text(encoding="utf-8")
-        expected = str(Path(__file__).resolve().parents[1] / "src")
-        self.assertIn(expected, output)
+        expected = str(Path(engine_module.__file__).resolve().parents[1])
+        self.assertEqual(output.strip(), expected)
 
     def test_build_cache_hit_rehashes_outputs_and_does_not_rerun_command(self) -> None:
         engine = self._engine({"hardware": _count_stage("out/hardware.bit")})
