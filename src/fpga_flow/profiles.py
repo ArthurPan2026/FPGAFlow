@@ -105,11 +105,11 @@ def load_project_profile(project: ProjectDescriptor) -> dict[str, Any]:
             raise ProjectError(f"adapters.{stage_name} must be a table")
         if stage.get("runner", "command") == "command" and not adapter.get("command"):
             raise ProjectError(f"adapters.{stage_name}.command is required; Flow does not discover scripts")
-        allowed = {"command", "inputs", "outputs", "success_markers", "options"}
+        allowed = {"command", "inputs", "mutable_inputs", "outputs", "success_markers", "options"}
         if set(adapter) - allowed:
             raise ProjectError(f"adapters.{stage_name} has unsupported keys")
         for key, value in adapter.items():
-            if key == "inputs":
+            if key in {"inputs", "mutable_inputs"}:
                 stage[key] = [*stage.get(key, []), *deepcopy(value)]
             else:
                 stage[key] = deepcopy(value)

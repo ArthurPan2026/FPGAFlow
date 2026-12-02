@@ -508,10 +508,13 @@ class WorkspaceDAG:
             staging.rmdir()
             count = _extract_prefix(Path(archive["path"]), str(raw[prefix_key]), staging)
             prev = tree_hash(target) if target.exists() else None
+            staging_hash = tree_hash(staging)
+            unchanged = prev is not None and prev == staging_hash
             backup = run_dir / "backups" / f"{node.name}-{i}-{target.name}"
-            backup_hash = _backup_tree(target, backup) if target.exists() else None
+            backup_hash = _backup_tree(target, backup) if target.exists() and not unchanged else None
             installs.append({"target": target, "staging": staging, "previous": prev,
-                "backup": backup, "backup_hash": backup_hash, "count": count, "sibling": None})
+                "backup": backup, "backup_hash": backup_hash, "count": count,
+                "staging_hash": staging_hash, "unchanged": unchanged, "sibling": None})
         lock_target = _safe_target(root, str(raw["dependency_lock_file"]))
         lock_target.parent.mkdir(parents=True, exist_ok=True)
         lock_data = {"schema_version": 1, "dependency": raw["dependency_name"],
@@ -545,10 +548,13 @@ class WorkspaceDAG:
         lock_stage = lock_target.parent / f".{lock_target.name}.{uuid.uuid4().hex}.tmp"
         lock_stage.write_text(json.dumps(lock_data, sort_keys=True, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         prev = tree_hash(lock_target) if lock_target.exists() else None
+        lock_staging_hash = tree_hash(lock_stage)
+        lock_unchanged = prev is not None and prev == lock_staging_hash
         backup = run_dir / "backups" / f"{node.name}-dependency-lock.json"
-        backup_hash = _backup_tree(lock_target, backup) if lock_target.exists() else None
+        backup_hash = _backup_tree(lock_target, backup) if lock_target.exists() and not lock_unchanged else None
         installs.append({"target": lock_target, "staging": lock_stage, "previous": prev,
-            "backup": backup, "backup_hash": backup_hash, "count": 1, "sibling": None})
+            "backup": backup, "backup_hash": backup_hash, "count": 1,
+            "staging_hash": lock_staging_hash, "unchanged": lock_unchanged, "sibling": None})
 
         # Keep project dependency metadata in step with the release version.
         lock_relative = PurePosixPath(str(raw["dependency_lock_file"])).as_posix()
@@ -575,15 +581,23 @@ class WorkspaceDAG:
             manifest_stage = manifest_target.parent / f".{manifest_target.name}.{uuid.uuid4().hex}.tmp"
             manifest_stage.write_text(manifest_text, encoding="utf-8", newline="\n")
             manifest_previous = tree_hash(manifest_target)
+            manifest_staging_hash = tree_hash(manifest_stage)
+            manifest_unchanged = manifest_previous == manifest_staging_hash
             manifest_backup = run_dir / "backups" / f"{node.name}-fpga-project.toml"
-            manifest_backup_hash = _backup_tree(manifest_target, manifest_backup)
+            manifest_backup_hash = (
+                _backup_tree(manifest_target, manifest_backup) if not manifest_unchanged else None
+            )
             installs.append({"target": manifest_target, "staging": manifest_stage,
                 "previous": manifest_previous, "backup": manifest_backup,
-                "backup_hash": manifest_backup_hash, "count": 1, "sibling": None})
+                "backup_hash": manifest_backup_hash, "count": 1,
+                "staging_hash": manifest_staging_hash, "unchanged": manifest_unchanged,
+                "sibling": None})
         committed = []
         try:
             for item in installs:
                 target = item["target"]
+                if item["unchanged"]:
+                    continue
                 if target.exists():
                     sibling = target.parent / f".{target.name}.fpga-flow-old-{uuid.uuid4().hex}"
                     os.replace(target, sibling)
@@ -613,7 +627,8 @@ class WorkspaceDAG:
             "installations": [{"target": item["target"].relative_to(root).as_posix(),
                 "previous_tree_sha256": item["previous"], "backup_tree_sha256": item["backup_hash"],
                 "backup_path": item["backup"].relative_to(run_dir).as_posix() if item["backup_hash"] else None,
-                "imported_tree_sha256": item["installed"], "file_count": item["count"]} for item in installs],
+                "imported_tree_sha256": item["installed"], "file_count": item["count"],
+                "unchanged": item["unchanged"]} for item in installs],
             "dependency_lock": lock_data}
 
     def run(self, *, force: bool = False, include_optional: bool = False,

@@ -60,7 +60,7 @@ PYTHONPATH=src python -m unittest discover -s tests -v
 python -m build
 ```
 
-CI 在 Windows 和 Linux 执行主机测试。本轮 workspace、产物导入、UART、部署与安装验证见 [2026-11-24 交付记录](docs/validation-2026-11-24.md)。版本标签工作流构建 wheel 与源码包。
+CI 在 Windows 和 Linux 执行主机测试。本轮缓存复用、workspace 导入、UART、部署与 wheel 安装验证见 [2026-12-02 验证记录](docs/validation-2026-12-02.md)。此前交付记录见 [2026-11-24 验证记录](docs/validation-2026-11-24.md)。版本标签工作流构建 wheel 与源码包。
 
 ## 许可
 

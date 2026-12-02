@@ -48,6 +48,7 @@ class StageConfig:
     runner: str = "command"
     options: Mapping[str, Any] = field(default_factory=dict)
     external_inputs: tuple[str, ...] = ()
+    mutable_inputs: tuple[str, ...] = ()
 
 
 

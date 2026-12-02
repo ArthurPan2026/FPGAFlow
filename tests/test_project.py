@@ -134,6 +134,21 @@ output_dir = "build/fpga-flow"
         self.assertFalse(profile.state_dir.is_relative_to(self.root))
         self.assertEqual(profile.toolchains["vivado"].command, ("vivado",))
 
+    def test_project_adapter_declares_mutable_inputs_for_fingerprint_rebase(self) -> None:
+        descriptor = self.root / "fpga-project.toml"
+        contents = descriptor.read_text(encoding="utf-8")
+        contents = contents.replace('id = "demo-board"', 'id = "zybo_z7_20"', 1)
+        marker = "[adapters.hardware]\n"
+        self.assertIn(marker, contents)
+        descriptor.write_text(
+            contents.replace(marker, marker + 'mutable_inputs = ["vivado/demo.xpr"]\n', 1),
+            encoding="utf-8",
+        )
+
+        profile = load_profile(descriptor)
+
+        self.assertIn("vivado/demo.xpr", profile.stages["hardware"].mutable_inputs)
+
     def test_ip_package_profile_loads_before_packaging(self) -> None:
         (self.root / "VERSION").write_text("1.2.0\n", encoding="utf-8")
         descriptor = self.root / "fpga-project.toml"
@@ -206,6 +221,66 @@ Path("vendor.log").write_text("isolated")
         self.assertEqual((deliveries[0] / "artifact.bin").read_bytes(), b"deliverable")
         (self.root / output).write_bytes(b"tampered")
         self.assertFalse(engine._cache_state("hardware")[0])
+
+    def test_historical_project_stage_output_is_reused_after_inputs_return(self) -> None:
+        descriptor = self.root / "fpga-project.toml"
+        contents = descriptor.read_text(encoding="utf-8").replace(
+            'id = "demo-board"', 'id = "zybo_z7_20"', 1
+        )
+        descriptor.write_text(contents, encoding="utf-8")
+        profile = load_profile(descriptor)
+        source = self.root / "src/top.sv"
+        baseline = source.read_text(encoding="utf-8")
+        code = (
+            "from pathlib import Path; import os; "
+            "p=Path('artifacts/design.bin'); p.parent.mkdir(parents=True, exist_ok=True); "
+            "c=Path(os.environ['FPGA_FLOW_PROJECT_OUTPUT_DIR'])/'historical-counter'; "
+            "n=int(c.read_text()) if c.exists() else 0; c.write_text(str(n+1)); "
+            "p.write_text(str(n+1))"
+        )
+        stage = replace(
+            profile.stages["hardware"], needs=(), inputs=("src/top.sv",),
+            outputs=("build/fpga-flow/artifacts/design.bin",),
+            command=(sys.executable, "-c", code), toolchains=(), success_markers=(),
+        )
+        state_dir = self.root.parent / (self.root.name + "-historical-state")
+        profile = replace(profile, stages={"hardware": stage}, toolchains={}, bundle=None, state_dir=state_dir)
+        self.addCleanup(__import__("shutil").rmtree, state_dir, True)
+        engine = FlowEngine(profile)
+
+        first = engine.build("hardware")
+        source.write_text("module top; wire changed; endmodule\n", encoding="utf-8")
+        second = engine.build("hardware", force=True)
+        source.write_text(baseline, encoding="utf-8")
+        prevalid, prereason, prerecord = engine._cache_state("hardware")
+        self.assertTrue(prevalid, (prereason, prerecord))
+        recovered = engine.build("hardware")
+
+        self.assertNotEqual(first["stages"][0]["fingerprint"], second["stages"][0]["fingerprint"])
+        self.assertTrue(recovered["stages"][0]["cache_hit"], engine._cache_state("hardware"))
+        self.assertEqual((self.root / "build/fpga-flow/historical-counter").read_text(), "2")
+
+    def test_hardware_inputs_exclude_run_local_tcl_hooks(self) -> None:
+        descriptor = self.root / "fpga-project.toml"
+        contents = descriptor.read_text(encoding="utf-8").replace(
+            'id = "demo-board"', 'id = "zybo_z7_20"', 1
+        )
+        descriptor.write_text(contents, encoding="utf-8")
+        xpr = self.root / "vivado/demo.xpr"
+        xpr.write_text(xpr.read_text(encoding="utf-8").replace(
+            '<File Path="$PPRDIR/../src/top.sv">',
+            '<File Path="$PPRDIR/../src/top.sv" PreSynthTclHook="$PPRDIR/../build/fpga-flow/runs/run-1/work/hooks/place.tcl">',
+            1,
+        ), encoding="utf-8")
+        hook = self.root / "build/fpga-flow/runs/run-1/work/hooks/place.tcl"
+        hook.parent.mkdir(parents=True, exist_ok=True)
+        hook.write_text("puts generated", encoding="utf-8")
+
+        descriptor_object = load_project(descriptor)
+        inputs = set(project_stage_inputs(descriptor_object, "hardware"))
+
+        self.assertIn("src/top.sv", inputs)
+        self.assertNotIn("build/fpga-flow/runs/run-1/work/hooks/place.tcl", inputs)
 
     def test_hardware_inputs_exclude_tests_disabled_sources_and_generated_checkpoints(self) -> None:
         inputs = set(project_stage_inputs(self.project, "hardware"))

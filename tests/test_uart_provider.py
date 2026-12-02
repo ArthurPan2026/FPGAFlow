@@ -150,6 +150,26 @@ class UARTProviderTests(unittest.TestCase):
             self.assertTrue(result.succeeded, result.stderr)
             self.assertIn("late response OK", result.stdout)
 
+    def test_uart_ignores_nul_boot_bytes_before_command_echo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake = FakePort({
+                "input detach": b"\x00\x00 input detach\r\n[CMD] input detached\r\n> \r\n",
+            })
+            options = {
+                "steps": [{"send": "input detach", "expect_text": ["[CMD] input detached"]}],
+                "timeout_seconds": 0.5,
+                "prompt_regex": r"(?m)^[ \t]*>[ \t]*\r?$",
+                "require_command_echo": True,
+            }
+            profile, stage = self._profile(root, options, {"port": "COM5"})
+            result = UARTCommandProvider(serial_factory=lambda **kwargs: fake).execute(
+                stage, profile, root / "run", "board_a"
+            )
+            self.assertTrue(result.succeeded, result.stderr)
+            self.assertNotIn("\x00", result.stdout)
+            self.assertIn("[CMD] input detached", result.stdout)
+
     def test_stale_prompt_is_ignored_until_the_current_command_echo(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -248,7 +248,7 @@ class UARTCommandProvider:
                     step_prompt = str(raw_step.get("prompt_regex", prompt_regex))
                     require_prompt = bool(raw_step.get("require_prompt", bool(step_prompt)))
                     step_require_echo = raw_step.get("require_command_echo", require_command_echo)
-                    echo_pattern = re.compile(rf"(?:^|\r?\n|\\r\\n|>[ \t]*){re.escape(command)}\r?\n") \
+                    echo_pattern = re.compile(rf"(?:^|\r?\n|\\r\\n|>[ \t]*)[ \t]*{re.escape(command)}\r?\n") \
                         if step_require_echo else None
                     echo_end = None
                     prompt_seen = False
@@ -258,7 +258,7 @@ class UARTCommandProvider:
                         if chunk:
                             response.extend(chunk)
                             last_data = time.monotonic()
-                            response_text = response.decode("utf-8", errors="replace")
+                            response_text = response.decode("utf-8", errors="replace").replace("\x00", "")
                             if echo_pattern is not None and echo_end is None:
                                 echo_match = echo_pattern.search(response_text)
                                 if echo_match is not None:
@@ -270,7 +270,7 @@ class UARTCommandProvider:
                         elif response and not require_prompt and time.monotonic() - last_data >= idle_seconds:
                             if echo_pattern is None or echo_end is not None:
                                 break
-                    response_text = response.decode("utf-8", errors="replace")
+                    response_text = response.decode("utf-8", errors="replace").replace("\x00", "")
                     assertion_text = response_text[echo_end:] if echo_end is not None else response_text
                     transcript.append(response_text)
                     out_log.write(response_text)

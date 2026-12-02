@@ -24,7 +24,7 @@ _PROJECT_KEYS = {"name", "description"}
 _FLOW_KEYS = {"output_dir", "default_target", "max_parallel_stages"}
 _TOOLCHAIN_KEYS = {"command", "version_args", "expected_version", "version_command", "failure_markers"}
 _STAGE_KEYS = {
-    "kind", "needs", "inputs", "outputs", "command", "cwd", "toolchains",
+    "kind", "needs", "inputs", "mutable_inputs", "outputs", "command", "cwd", "toolchains",
     "env", "timeout_seconds", "success_markers", "failure_markers",
     "side_effects", "resources", "target", "destructive", "description", "runner", "options", "external_inputs",
 }
@@ -399,6 +399,10 @@ def load_profile(config_path: str | Path) -> FlowConfig:
             _relative_path(item, f"stages.{name}.inputs", root, allow_glob=True).relative_to(root).as_posix()
             for item in _strings(definition.get("inputs", []), f"stages.{name}.inputs")
         )
+        mutable_inputs = tuple(
+            _relative_path(item, f"stages.{name}.mutable_inputs", root, allow_glob=False).relative_to(root).as_posix()
+            for item in _strings(definition.get("mutable_inputs", []), f"stages.{name}.mutable_inputs")
+        )
         outputs = tuple(
             _relative_path(item, f"stages.{name}.outputs", root, allow_glob=True).relative_to(root).as_posix()
             for item in _strings(definition.get("outputs", []), f"stages.{name}.outputs")
@@ -432,6 +436,7 @@ def load_profile(config_path: str | Path) -> FlowConfig:
             kind=kind,
             needs=needs,
             inputs=inputs,
+            mutable_inputs=mutable_inputs,
             outputs=outputs,
             command=command,
             cwd=cwd,

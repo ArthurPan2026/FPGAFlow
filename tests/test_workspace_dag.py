@@ -172,13 +172,26 @@ needs = ["import"]
         first = dag.run()
         lock_path = self.consumer / "ip-repo/embedded-video-ip-DEPENDENCY-LOCK.json"
         lock_before = lock_path.read_bytes()
+        ip_target = self.consumer / "ip-repo/embedded-video-ip"
+        ps_target = self.consumer / "src/Video/Lib"
+        manifest_target = self.consumer / "fpga-project.toml"
+        unchanged_identity = {
+            path: (path.stat().st_ino, path.stat().st_mtime_ns)
+            for path in (ip_target, ps_target, lock_path, manifest_target)
+        }
 
         second = dag.run()
 
         self.assertEqual(second["status"], "succeeded")
         self.assertEqual(lock_path.read_bytes(), lock_before)
         install = second["nodes"]["import"]["installations"]
+        self.assertTrue(all(item["unchanged"] for item in install))
         self.assertEqual(install[0]["previous_tree_sha256"], install[0]["imported_tree_sha256"])
+        self.assertEqual(
+            unchanged_identity,
+            {path: (path.stat().st_ino, path.stat().st_mtime_ns)
+             for path in (ip_target, ps_target, lock_path, manifest_target)},
+        )
         self.assertNotEqual(first["run_id"], second["run_id"])
 
     def test_checksum_failure_preserves_vendor_trees_and_blocks_dependents(self):

@@ -175,6 +175,7 @@ class QSPIProgramProvider:
 
     def preflight(self, stage: StageConfig, profile: FlowConfig, run_dir: Path,
                   target: str | None) -> dict[str, Any]:
+        run_dir.mkdir(parents=True, exist_ok=True)
         options = _target_options(stage, profile, target)
         if "target_device_name" not in options:
             raise AMDProviderError("QSPI profile 缺少 target_device_name")

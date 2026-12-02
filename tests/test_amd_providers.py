@@ -154,7 +154,6 @@ class AMDProviderTests(unittest.TestCase):
                 "program_flash": ToolchainConfig("program_flash", (sys.executable, str(fake)), (), None),
             })
             run_dir = root / "out/fpga-flow/runs/qspi-run"
-            run_dir.mkdir(parents=True)
             preflight = QSPIProgramProvider().preflight(stage, profile, run_dir / "preflight", "board-a")
             self.assertTrue(preflight["read_only"])
             self.assertEqual(preflight["target"]["target_name"], "board-serial-1")

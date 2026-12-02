@@ -34,6 +34,16 @@ if mode == "count":
     counter.write_text(str(count + 1), encoding="utf-8")
     out.write_text(f"artifact-{count + 1}", encoding="utf-8")
     raise SystemExit(0)
+if mode in {"mutate", "mutate-unlisted"}:
+    mutable_path = Path(sys.argv[3])
+    mutable_path.write_text("normalized", encoding="utf-8")
+    counter = Path(sys.argv[4])
+    count = int(counter.read_text(encoding="utf-8")) if counter.exists() else 0
+    counter.write_text(str(count + 1), encoding="utf-8")
+    if mode == "mutate-unlisted":
+        Path(sys.argv[5]).write_text("unexpected", encoding="utf-8")
+    out.write_text(f"artifact-{count + 1}", encoding="utf-8")
+    raise SystemExit(0)
 out.write_text("artifact", encoding="utf-8")
 '''
 
@@ -95,6 +105,8 @@ def _write_profile(
         lines += ["", f"[stages.{name}]", f"kind = {_quote(stage['kind'])}"]
         lines.append("needs = [" + ", ".join(_quote(item) for item in stage.get("needs", [])) + "]")
         lines.append("inputs = [" + ", ".join(_quote(item) for item in stage.get("inputs", ["src/**/*.txt", "tools/fake_stage.py"])) + "]")
+        if "mutable_inputs" in stage:
+            lines.append("mutable_inputs = [" + ", ".join(_quote(item) for item in stage["mutable_inputs"]) + "]")
         lines.append("outputs = [" + ", ".join(_quote(item) for item in stage.get("outputs", [])) + "]")
         if "command" in stage:
             lines.append("command = [" + ", ".join(_quote(item) for item in stage["command"]) + "]")
@@ -218,6 +230,39 @@ class EngineIntegrationTests(unittest.TestCase):
         self.assertTrue(second["stages"][0]["cache_hit"])
         self.assertNotEqual(first["stages"][0]["run_id"], second["stages"][0]["run_id"])
         self.assertEqual(engine.status()["stages"][0]["last_evidence"], "verified")
+
+    def test_declared_mutable_input_is_rebased_for_following_cache_hit(self) -> None:
+        stage = _count_stage("out/hardware.bit", "out/counter.txt")
+        stage["inputs"] = ["src/**/*.txt", "tools/fake_stage.py"]
+        stage["mutable_inputs"] = ["src/design.txt"]
+        stage["command"] = [
+            sys.executable, "tools/fake_stage.py", "mutate",
+            "out/hardware.bit", "src/design.txt", "out/counter.txt",
+        ]
+        engine = self._engine({"hardware": stage})
+        first = engine.build("hardware")
+        self.assertEqual(first["status"], "succeeded")
+        self.assertEqual((self.root / "src/design.txt").read_text(encoding="utf-8"), "normalized")
+        second = engine.build("hardware")
+        self.assertTrue(second["stages"][0]["cache_hit"])
+        self.assertEqual((self.root / "out/counter.txt").read_text(encoding="utf-8"), "1")
+
+    def test_undeclared_mutation_still_fails_input_stability_check(self) -> None:
+        stage = _count_stage("out/hardware.bit", "out/counter.txt")
+        stage["inputs"] = ["src/**/*.txt", "tools/fake_stage.py"]
+        stage["mutable_inputs"] = ["src/design.txt"]
+        (self.root / "src").mkdir(exist_ok=True)
+        (self.root / "src/other.txt").write_text("baseline", encoding="utf-8")
+        stage["command"] = [
+            sys.executable, "tools/fake_stage.py", "mutate-unlisted",
+            "out/hardware.bit", "src/design.txt", "out/counter.txt", "src/other.txt",
+        ]
+        engine = self._engine({"hardware": stage})
+        with self.assertRaises(FlowError) as raised:
+            engine.build("hardware")
+        self.assertEqual(raised.exception.code, "FLOW-INPUT-CHANGED")
+        failed = engine.store.load()["stages"]["hardware"]
+        self.assertEqual(failed["status"], "failed")
 
     def test_input_content_change_invalidates_stage_cache(self) -> None:
         engine = self._engine({"hardware": _count_stage("out/hardware.bit")})

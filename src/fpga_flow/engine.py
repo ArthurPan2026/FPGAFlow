@@ -146,6 +146,9 @@ def _stage_contract(profile: FlowConfig, stage: StageConfig, target: str | None)
         "target_profile": _target_profile_fingerprint(profile, stage, target),
         "destructive": stage.destructive,
     }
+    # Empty declarations must preserve fingerprints created by earlier Flow versions.
+    if stage.mutable_inputs:
+        contract["mutable_inputs"] = list(stage.mutable_inputs)
     if stage.external_inputs:
         contract["external_inputs"] = {
             name: {"revision": profile.external_dependencies[name].revision,
@@ -658,27 +661,26 @@ class FlowEngine:
                       summary if isinstance(summary, Mapping) else None)
             memo[memo_key] = result
             return result
-        if not isinstance(summary, Mapping):
-            result = (False, "没有成功的阶段运行记录", None)
-            memo[memo_key] = result
-            return result
         try:
-            record = self.store.successful_stage_record(manifest, stage_name)
+            preferred = self.store.successful_stage_record(manifest, stage_name)
+            historical = (
+                self.store.list_runs(limit=500, stage=stage_name)
+                if self.profile.project_descriptor is not None else []
+            )
         except ManifestError as exc:
-            result = (False, f"运行记录缺失或损坏：{exc}", dict(summary))
+            result = (False, f"运行记录缺失或损坏：{exc}", dict(summary) if isinstance(summary, Mapping) else None)
             memo[memo_key] = result
             return result
-        if not isinstance(record, Mapping) or record.get("status") != "succeeded":
-            result = (False, "没有可复用的成功阶段运行记录", dict(summary))
-            memo[memo_key] = result
-            return result
-        if not isinstance(record, Mapping) or record.get("status") != "succeeded":
-            result = (False, "不可变运行记录不存在或状态不是成功", summary)
-            memo[memo_key] = result
-            return result
-        versions = self._tool_versions_from_record(stage, record)
-        if versions is None:
-            result = (False, "工具链证据缺失或不符合配置的版本锁", record)
+        candidates: list[Mapping[str, Any]] = []
+        seen_run_ids: set[str] = set()
+        for candidate in ([preferred] if isinstance(preferred, Mapping) else []) + historical:
+            run_id = candidate.get("run_id")
+            if (candidate.get("status") == "succeeded" and isinstance(run_id, str)
+                    and run_id not in seen_run_ids):
+                candidates.append(candidate)
+                seen_run_ids.add(run_id)
+        if not candidates:
+            result = (False, "没有可复用的成功阶段运行记录", dict(summary) if isinstance(summary, Mapping) else None)
             memo[memo_key] = result
             return result
         stack.add(stage_name)
@@ -687,25 +689,33 @@ class FlowEngine:
         finally:
             stack.remove(stage_name)
         if dependency_hashes is None:
-            result = (False, error or "依赖阶段已过期", record)
+            result = (False, error or "依赖阶段已过期", candidates[0])
             memo[memo_key] = result
             return result
         try:
             inputs = _stage_input_hashes(self.profile, stage)
-            fingerprint = stage_fingerprint(
-                _stage_contract(self.profile, stage, context_target),
-                inputs, dependency_hashes, versions,
-            )
-            if record.get("fingerprint") != fingerprint:
-                result = (False, "输入、依赖、工具链、目标或阶段配置已改变", record)
-            elif stage.outputs and not _outputs_match(record, fingerprint, stage.outputs, self.profile.root):
-                result = (False, "一个或多个必需产物缺失或哈希无效", record)
-            elif not stage.outputs and record.get("outputs", {}) != {}:
-                result = (False, "无输出阶段却记录了产物", record)
-            else:
-                result = (True, "输入指纹与产物哈希均匹配", record)
+            contract = _stage_contract(self.profile, stage, context_target)
+            last_reason = "输入、依赖、工具链、目标或阶段配置已改变"
+            for record in candidates:
+                versions = self._tool_versions_from_record(stage, record)
+                if versions is None:
+                    last_reason = "工具链证据缺失或不符合配置的版本锁"
+                    continue
+                fingerprint = stage_fingerprint(contract, inputs, dependency_hashes, versions)
+                if record.get("fingerprint") != fingerprint:
+                    continue
+                if stage.outputs and not _outputs_match(record, fingerprint, stage.outputs, self.profile.root):
+                    last_reason = "一个或多个必需产物缺失或哈希无效"
+                    continue
+                if not stage.outputs and record.get("outputs", {}) != {}:
+                    last_reason = "无输出阶段却记录了产物"
+                    continue
+                result = (True, "匹配到历史输入指纹与有效产物", record)
+                memo[memo_key] = result
+                return result
+            result = (False, last_reason, candidates[0])
         except (FlowError, FingerprintError, ManifestError, OSError, ValueError) as exc:
-            result = (False, f"无法验证阶段产物：{exc}", record)
+            result = (False, f"无法验证阶段产物：{exc}", candidates[0])
         memo[memo_key] = result
         return result
 
@@ -825,6 +835,7 @@ class FlowEngine:
         outputs: Mapping[str, str],
         command: Sequence[str] = (),
         cache_hit: bool = False,
+        cache_source_record: Mapping[str, Any] | None = None,
         error: FlowError | None = None,
         elapsed_seconds: float | None = None,
     ) -> dict[str, Any]:
@@ -846,7 +857,7 @@ class FlowEngine:
             record["output_root"] = run_workspace(self.profile, run_dir).relative_to(self.profile.root).as_posix()
             if cache_hit:
                 # Cached outputs retain the workspace of the producing run.
-                previous = self.store.successful_stage_record(self.store.load(), stage.name) or {}
+                previous = cache_source_record or self.store.successful_stage_record(self.store.load(), stage.name) or {}
                 record["output_root"] = previous.get("output_root", record["output_root"])
                 record["producer_run_id"] = previous.get("producer_run_id", previous.get("run_id"))
         if elapsed_seconds is not None:
@@ -948,10 +959,15 @@ class FlowEngine:
                     "tools": versions, "contract": _stage_contract(self.profile, stage, selected_target),
                 })
             cacheable = stage.kind in {"build", "test"} and not force
-            if cacheable and isinstance(previous_stage_record, Mapping) and _outputs_match(
-                previous_stage_record, fingerprint, stage.outputs, self.profile.root
-            ):
-                outputs = dict(previous_stage_record.get("outputs", {}))
+            cache_record: Mapping[str, Any] | None = None
+            if cacheable:
+                valid, _, candidate = self._cache_state(
+                    stage.name, self.store.load(), {}, set(), selected_target
+                )
+                if valid and isinstance(candidate, Mapping):
+                    cache_record = candidate
+            if cache_record is not None:
+                outputs = dict(cache_record.get("outputs", {}))
                 (run_dir / "stdout.log").write_text("", encoding="utf-8")
                 (run_dir / "stderr.log").write_text("", encoding="utf-8")
                 _write_json(run_dir / "command.json", {
@@ -966,7 +982,8 @@ class FlowEngine:
                     stage, run_id, "succeeded", started, target=selected_target,
                     inputs=inputs, dependencies=dependencies, tool_versions=versions,
                     toolchain_details=details, fingerprint=fingerprint, outputs=outputs,
-                    command=command_preview, cache_hit=True, elapsed_seconds=0.0,
+                    command=command_preview, cache_hit=True, cache_source_record=cache_record,
+                    elapsed_seconds=0.0,
                 )
 
             with self._stage_target_lock(stage, selected_target, run_id):
@@ -993,7 +1010,27 @@ class FlowEngine:
                 raise FlowError("FLOW-SUCCESS-MARKER-MISSING", f"缺少成功标记：{missing}")
             post_inputs = _stage_input_hashes(self.profile, stage)
             if post_inputs != inputs:
-                raise FlowError("FLOW-INPUT-CHANGED", "阶段运行期间输入发生变化，拒绝记录成功")
+                changed_inputs = {
+                    path for path in set(inputs) | set(post_inputs)
+                    if inputs.get(path) != post_inputs.get(path)
+                }
+                unexpected_changes = changed_inputs - set(stage.mutable_inputs)
+                if unexpected_changes:
+                    raise FlowError(
+                        "FLOW-INPUT-CHANGED",
+                        f"阶段运行期间未声明的输入发生变化：{sorted(unexpected_changes)}",
+                    )
+                inputs = post_inputs
+                fingerprint = stage_fingerprint(
+                    _stage_contract(self.profile, stage, selected_target),
+                    inputs, dependencies, versions,
+                )
+                if self.profile.project_descriptor is not None:
+                    _write_json(self.store.state_dir / "inputs" / f"{run_id}.json", {
+                        "stage": stage.name, "fingerprint": fingerprint,
+                        "inputs": inputs, "dependencies": dependencies,
+                        "tools": versions, "contract": _stage_contract(self.profile, stage, selected_target),
+                    })
             post_dependencies, dependency_error = self._dependency_hashes(
                 stage, self.store.load(), {}, set(), selected_target
             )
