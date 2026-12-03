@@ -35,7 +35,7 @@ from .locking import ProjectRunLock, RunLockError
 from .models import FlowConfig, StageConfig
 from .project import inventory_data, inventory_toml, project_context
 from .runner import CommandResult, run_command
-from .toolchains import ToolchainResult, probe_toolchain
+from .toolchains import ToolchainResult, discover_toolchain_executable, probe_toolchain
 from .workspace import output_paths, run_workspace
 from .export import export_bundle
 
@@ -519,8 +519,12 @@ class FlowEngine:
     def _toolchain_command(self, name: str) -> tuple[str, tuple[str, ...]]:
         config = self.profile.toolchains[name]
         if config.version_command:
-            return config.version_command[0], tuple(config.version_command[1:])
-        return config.command[0], (*config.command[1:], *config.version_args)
+            command, args = config.version_command[0], tuple(config.version_command[1:])
+        else:
+            command, args = config.command[0], (*config.command[1:], *config.version_args)
+        resolved = discover_toolchain_executable(name, command, self.profile.toolchain_roots,
+                                                  config.expected_version)
+        return resolved or command, args
 
     def _probe_stage_toolchains(self, stage: StageConfig, run_dir: Path) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
         versions: dict[str, str] = {}
@@ -542,7 +546,8 @@ class FlowEngine:
                 if cached is None:
                     probe = probe_toolchain(name, command, version_args, config.expected_version,
                         cwd=run_dir if self.profile.project_descriptor else self.profile.root,
-                        log_dir=run_dir / "toolchains" / name, failure_markers=config.failure_markers)
+                        log_dir=run_dir / "toolchains" / name, failure_markers=config.failure_markers,
+                        search_roots=self.profile.toolchain_roots)
                     if probe.ok:
                         self._session_tool_probes[identity] = (probe, run_dir.name)
                 else:
@@ -579,6 +584,7 @@ class FlowEngine:
                 cwd=run_dir if self.profile.project_descriptor else self.profile.root,
                 log_dir=run_dir / "toolchains" / name,
                 failure_markers=config.failure_markers,
+                search_roots=self.profile.toolchain_roots,
             )
             details[name] = {
                 "name": probe.name, "configured_command": probe.configured_command,
@@ -776,16 +782,21 @@ class FlowEngine:
             for tool_name, variable in (("vivado", "VIVADO_BIN"), ("vitis", "VITIS_BIN")):
                 tool = self.profile.toolchains.get(tool_name)
                 if tool and len(tool.command) == 1:
-                    env[variable] = shutil.which(tool.command[0]) or tool.command[0]
+                    env[variable] = (discover_toolchain_executable(tool_name, tool.command[0],
+                    self.profile.toolchain_roots, tool.expected_version) or tool.command[0])
             command = list(command)
             if self.profile.project_descriptor is not None:
                 for tool_name in stage.toolchains:
                     tool = self.profile.toolchains[tool_name]
                     aliases = {tool_name, "python3", "python3.15"} if tool_name == "python" else {tool_name}
                     if command and command[0] in aliases:
-                        command = [*tool.command, *command[1:]]
+                        resolved_tool = discover_toolchain_executable(tool_name, tool.command[0],
+                            self.profile.toolchain_roots, tool.expected_version) or tool.command[0]
+                        command = [resolved_tool, *tool.command[1:], *command[1:]]
                     if tool_name == "vivado" and "--vivado" in command:
-                        command[command.index("--vivado") + 1] = tool.command[0]
+                        command[command.index("--vivado") + 1] = (discover_toolchain_executable(
+                            "vivado", tool.command[0], self.profile.toolchain_roots,
+                            tool.expected_version) or tool.command[0])
             env["FPGA_FLOW_STATE_DIR"] = str(self.store.state_dir.resolve())
             env["FPGA_FLOW_MANIFEST_PATH"] = str(self.store.manifest_path.resolve())
             env["FPGA_FLOW_TARGET"] = target or ""
@@ -1379,7 +1390,7 @@ class FlowEngine:
                 deploy_stage: str | None = None, stage_name: str | None = None,
                 allow_destructive: bool = False,
                 allow_side_effects: bool = False, force: bool = False,
-                wait_lock: bool = False) -> dict[str, Any]:
+                wait_lock: bool = False, include_optional: bool = False) -> dict[str, Any]:
         with self._mutation_guard("release", wait_lock=wait_lock):
             if stage_name is not None:
                 if deploy or deploy_stage is not None:
@@ -1441,10 +1452,43 @@ class FlowEngine:
                     pending.extend(self.profile.stages[dependency].needs)
                 return False
 
-            selected = [name for name, stage in self.profile.stages.items()
-                        if stage.kind in {"build", "test", "validate"}
-                        and not has_deployment_ancestor(name)
-                        and (selected_target is None or stage.target is None or stage.target == selected_target)]
+            release_policy = dict(self.profile.release_policy)
+            required_suites: list[str] = []
+            optional_suites: list[str] = []
+            if self.profile.project_manifest_schema_version == 2:
+                required_suites = list(release_policy.get("required_suites", []))
+                configured_optional = list(release_policy.get("optional_suites", []))
+                unknown_suites = sorted((set(required_suites) | set(configured_optional)) - set(self.profile.suites))
+                if unknown_suites:
+                    raise FlowError("FLOW-RELEASE-SUITE", f"release policy references unknown suites: {unknown_suites}")
+                selected_names = {
+                    name for name, stage in self.profile.stages.items()
+                    if stage.kind == "build"
+                    and (selected_target is None or stage.target is None or stage.target == selected_target)
+                }
+                for stage_name in release_policy.get("required_stages", []):
+                    if stage_name not in self.profile.stages:
+                        raise FlowError("FLOW-RELEASE-STAGE", f"release policy references unknown stage: {stage_name}")
+                    if self.profile.stages[stage_name].kind == "deploy":
+                        raise FlowError("FLOW-RELEASE-DEPLOY-BLOCKED", "release gates cannot contain deploy stages")
+                    selected_names.add(stage_name)
+                active_suites = required_suites + (configured_optional if include_optional else [])
+                for suite_name in active_suites:
+                    selected_names.update(self.profile.suites[suite_name])
+                selected = [
+                    name for name, stage in self.profile.stages.items()
+                    if name in selected_names
+                    and stage.kind != "deploy"
+                    and not has_deployment_ancestor(name)
+                    and (selected_target is None or stage.target is None or stage.target == selected_target)
+                ]
+                skipped_optional_suites = [] if include_optional else configured_optional
+            else:
+                selected = [name for name, stage in self.profile.stages.items()
+                            if stage.kind in {"build", "test", "validate"}
+                            and not has_deployment_ancestor(name)
+                            and (selected_target is None or stage.target is None or stage.target == selected_target)]
+                skipped_optional_suites = []
             if deploy:
                 selected.extend(matching_deploy)
             self._check_side_effects(selected, allow_side_effects)
@@ -1476,7 +1520,9 @@ class FlowEngine:
             self._record_deployments(results)
             return {"status": "succeeded", "operation": "release", "project": self.profile.project_name,
                     "target": selected_target, "deploy_requested": deploy,
-                    "deploy_stage": matching_deploy[0] if matching_deploy else None, "stages": results}
+                    "deploy_stage": matching_deploy[0] if matching_deploy else None,
+                    "required_suites": required_suites, "skipped_optional_suites": skipped_optional_suites,
+                    "stages": results}
 
     def _scope_stages(self, *, target: str | None = None, stage: str | None = None,
                       suite: str | None = None, include_deploy_by_default: bool = True
@@ -1643,6 +1689,21 @@ class FlowEngine:
 
     def plan(self, *, target: str | None = None, stage: str | None = None,
              suite: str | None = None) -> dict[str, Any]:
+        if self.profile.project_descriptor is not None and not self.profile.stages:
+            intake = dict(getattr(self.profile.project_descriptor, "intake", {}))
+            return {
+                "status": "needs-configuration",
+                "project": self.profile.project_name,
+                "project_id": self.profile.project_id,
+                "target": target or self.profile.default_target,
+                "commands_launched": False,
+                "stages": [],
+                "blockers": [{
+                    "code": "workflow_stages_missing",
+                    "detail": "fpga-project.toml has no workflow stages yet",
+                    "intake_report_id": intake.get("report_id"),
+                }],
+            }
         selected_target, requested, order = self._scope_stages(
             target=target, stage=stage, suite=suite, include_deploy_by_default=True
         )

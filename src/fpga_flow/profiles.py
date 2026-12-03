@@ -56,6 +56,13 @@ def _replace_string_token(value: Any, token: str, replacement: str) -> Any:
 
 
 def load_project_profile(project: ProjectDescriptor) -> dict[str, Any]:
+    if project.profile == "custom":
+        raw = deepcopy(dict(project.workflow))
+        raw["schema_version"] = 1
+        raw["project"] = {"name": project.name, "description": project.description}
+        output_relative = project.output_dir.relative_to(project.root).as_posix()
+        raw.setdefault("flow", {})["output_dir"] = output_relative
+        return _rewrite_output_root(raw, "build/fpga-flow", output_relative)
     profile_path = files("fpga_flow").joinpath("profiles", f"{project.profile}.toml")
     try:
         raw = tomllib.loads(profile_path.read_text(encoding="utf-8"))

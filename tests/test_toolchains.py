@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 import sys
 
-from fpga_flow.toolchains import probe_toolchain
+from fpga_flow.toolchains import discover_toolchain_executable, probe_toolchain
 
 
 class ToolchainProbeTests(unittest.TestCase):
@@ -52,6 +52,21 @@ class ToolchainProbeTests(unittest.TestCase):
             result = probe_toolchain("missing", "fpga-flow-no-such-tool", cwd=Path(tmp))
             self.assertEqual(result.status, "missing")
             self.assertIsNone(result.resolved_command)
+
+
+    def test_amd_install_root_resolves_tools_missing_from_path(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "AMDDesignTools"
+            executable = root / "2025.2.1" / "Vivado" / "bin" / "vivado"
+            executable.parent.mkdir(parents=True)
+            executable.write_text("#!/bin/sh\nprintf 'Vivado v2025.2.1\\n'\n", encoding="utf-8")
+            executable.chmod(0o755)
+            resolved = discover_toolchain_executable("vivado", "vivado", [root], "2025.2.1")
+            self.assertEqual(resolved, str(executable))
+            result = probe_toolchain("vivado", "vivado", ["-version"], "2025.2.1",
+                                     cwd=root, search_roots=[root])
+            self.assertEqual(result.status, "ok")
+            self.assertEqual(result.resolved_command, str(executable))
 
 
 if __name__ == "__main__":

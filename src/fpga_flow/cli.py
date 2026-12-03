@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 from pathlib import Path
 import sys
 import time
+import tomllib
+import uuid
 from typing import Any, Sequence
 
 from . import __version__
@@ -101,7 +104,7 @@ def build_parser() -> argparse.ArgumentParser:
     deploy.add_argument("--allow-side-effects", action="store_true",
                         help="确认执行 profile 声明的外部副作用")
 
-    release = subparsers.add_parser("release", help="运行配置的构建和测试；部署需显式选择")
+    release = subparsers.add_parser("release", help="稳定点发布请使用 release-plan 与 release-run")
     common(release)
     mutating(release)
     release.add_argument("--target", help="目标 profile 标识")
@@ -137,6 +140,128 @@ def build_parser() -> argparse.ArgumentParser:
                                help="确认运行 workspace 中声明的板卡或运行时副作用")
     workspace_run.add_argument("--allow-destructive", action="store_true",
                                help="确认运行 workspace 中声明的破坏性操作")
+
+    inspect = subparsers.add_parser("inspect", help="只读检查目录或 ZIP 工程并生成 intake 报告")
+    inspect.add_argument("source", help="项目目录或 ZIP 文件")
+    inspect.add_argument("--project-id", help="配置草案中的稳定项目标识")
+    inspect.add_argument("--report", help="显式指定报告 JSON 输出路径")
+    inspect.add_argument("--make-manifest", action="store_true", help="同时在 JSON 结果中返回配置草案")
+    inspect.add_argument("--json", dest="json_output", action="store_true")
+
+    for action, help_text in (("manifest-preview", "显示 fpga-project.toml 草案差异"),
+                              ("manifest-apply", "写入已审核的 fpga-project.toml 草案")):
+        item = subparsers.add_parser(action, help=help_text)
+        item.add_argument("--project-root", required=True)
+        item.add_argument("--manifest", required=True, help="包含 schema_version=2 配置内容的 TOML 文件")
+        item.add_argument("--expected-sha256", help="写入前要求当前配置哈希仍匹配")
+        item.add_argument("--json", dest="json_output", action="store_true")
+
+    migrate = subparsers.add_parser("migrate-config", help="将 0.3 配置转换为单一 schema-v2 项目配置")
+    migrate.add_argument("--source", required=True, help="旧 fpga-flow.toml 或旧版 fpga-project.toml")
+    migrate.add_argument("--output", help="新配置输出路径，默认为同目录 fpga-project.toml")
+    migrate.add_argument("--apply", action="store_true", help="应用转换、备份旧配置并归档 fpga-flow.toml")
+    migrate.add_argument("--json", dest="json_output", action="store_true")
+
+    fast_plan = subparsers.add_parser("fast-plan", help="根据本轮改动生成最小功能闭环计划")
+    common(fast_plan)
+    fast_plan.add_argument("--base-revision", help="Git 比较基线；省略时读取工作区变更")
+    fast_plan.add_argument("--changed", action="append", default=[], help="显式增加一个项目内变更路径")
+    fast_plan.add_argument("--stage", action="append", default=[], help="Agent 增补一个相关阶段")
+    fast_plan.add_argument("--suite", action="append", default=[], help="Agent 增补一个针对性验证套件")
+    fast_plan.add_argument("--rationale", help="Agent 选择这些检查的原因")
+    fast_plan.add_argument("--task-id", help="关联外部任务记录")
+
+    fast_run = subparsers.add_parser("fast-run", help="重新核对输入哈希并执行快速迭代计划")
+    common(fast_run)
+    fast_run.add_argument("--plan-id", required=True)
+    fast_run.add_argument("--approval-id", help="严格模式的一次性授权")
+    fast_run.add_argument("--allow-side-effects", action="store_true",
+                          help="确认计划中显式列出的板卡/运行时副作用验证")
+
+    release_plan = subparsers.add_parser("release-plan", help="生成稳定点发布计划，不启动工具")
+    common(release_plan)
+    release_plan.add_argument("--version", required=True)
+    release_plan.add_argument("--target")
+    release_plan.add_argument("--include-optional", action="store_true")
+    release_plan.add_argument("--task-id", help="关联外部任务记录")
+
+    release_run = subparsers.add_parser("release-run", help="执行已审阅的稳定点发布计划并创建本地交付包")
+    common(release_run)
+    release_run.add_argument("--plan-id", required=True)
+    release_run.add_argument("--approval-id", help="严格模式的一次性授权")
+    release_run.add_argument("--allow-side-effects", action="store_true",
+                             help="确认计划中显式列出的板卡/运行时副作用门槛")
+
+    task_start = subparsers.add_parser("task-start", help="在主机状态目录中新建 Agent 任务记录")
+    common(task_start)
+    task_start.add_argument("--goal", required=True)
+    task_start.add_argument("--mode", choices=("fast", "release"), default="fast")
+    task_start.add_argument("--owner-agent")
+
+    task_update = subparsers.add_parser("task-update", help="追加任务决定、验收和下一步")
+    common(task_update)
+    task_update.add_argument("--task-id", required=True)
+    task_update.add_argument("--status")
+    task_update.add_argument("--next-action")
+    task_update.add_argument("--decision", action="append", default=[])
+    task_update.add_argument("--acceptance", action="append", default=[])
+    task_update.add_argument("--unverified", action="append", default=[])
+    task_update.add_argument("--run-id", action="append", default=[])
+    task_update.add_argument("--checkpoint-id", action="append", default=[])
+    task_update.add_argument("--delivery-id")
+
+    task_handoff = subparsers.add_parser("handoff", help="导出任务 Markdown/JSON 交接摘要")
+    common(task_handoff)
+    task_handoff.add_argument("--task-id", required=True)
+    task_handoff.add_argument("--format", choices=("both", "markdown", "json"), default="both")
+
+    checkpoint_begin = subparsers.add_parser("checkpoint-begin", help="在 Agent 修改前保存声明路径快照")
+    common(checkpoint_begin)
+    checkpoint_begin.add_argument("--checkpoint-id")
+    checkpoint_begin.add_argument("--task-id")
+    checkpoint_begin.add_argument("--label", required=True)
+    checkpoint_begin.add_argument("--paths", nargs="+", required=True)
+
+    checkpoint_complete = subparsers.add_parser("checkpoint-complete", help="记录 Agent 修改后的哈希和验收结果")
+    common(checkpoint_complete)
+    checkpoint_complete.add_argument("--checkpoint-id", required=True)
+    checkpoint_complete.add_argument("--passed", action="store_true")
+    checkpoint_complete.add_argument("--failed", action="store_true")
+    checkpoint_complete.add_argument("--run-id", action="append", default=[])
+
+    checkpoints = subparsers.add_parser("checkpoints", help="列出项目检查点")
+    common(checkpoints)
+
+    rollback = subparsers.add_parser("rollback", help="仅回退本轮 Agent 修改且未被后续改写的文件")
+    common(rollback)
+    rollback.add_argument("--checkpoint-id", required=True)
+
+    approve = subparsers.add_parser("approve-plan", help="由终端用户对严格模式计划签发一次性授权")
+    common(approve)
+    approve.add_argument("--plan-id", required=True)
+    approve.add_argument("--ttl-minutes", type=int, default=15)
+
+    doc_search = subparsers.add_parser("amd-doc-search", help="查询本机配置的 AMD 文档 MCP 服务")
+    doc_search.add_argument("query")
+    doc_search.add_argument("--version", action="append")
+    doc_search.add_argument("--family", action="append")
+    doc_search.add_argument("--tool", action="append")
+    doc_search.add_argument("--limit", type=int, default=5)
+    doc_search.add_argument("--json", dest="json_output", action="store_true")
+
+    vivado_diag = subparsers.add_parser("vivado-diagnose", help="调用只读 Vivado MCP 诊断操作")
+    vivado_diag.add_argument("--operation", default="vivado_list_sessions")
+    vivado_diag.add_argument("--session-id")
+    vivado_diag.add_argument("--query")
+    vivado_diag.add_argument("--json", dest="json_output", action="store_true")
+
+    vivado_files = subparsers.add_parser("vivado-project-files", help="用 Vivado 只读查询 XPR 的源文件与约束顺序")
+    common(vivado_files)
+    vivado_files.add_argument("--xpr", required=True, help="项目根目录内的 XPR 路径")
+    vivado_files.add_argument("--used-in", choices=("synthesis", "simulation", "implementation"), default="synthesis")
+
+    mcp_server = subparsers.add_parser("mcp", help="启动本机 stdio MCP 服务")
+    common(mcp_server)
 
     return parser
 
@@ -262,6 +387,178 @@ def _compact_json_result(value: Any) -> Any:
     return compact
 
 
+def _state_dir(engine: FlowEngine) -> Path:
+    return engine.profile.state_dir or (engine.profile.output_dir / "state")
+
+
+def _require_unified_config(config_path: str | Path) -> Path:
+    path = Path(config_path).expanduser().resolve(strict=True)
+    if path.name.casefold() != "fpga-project.toml":
+        raise ValueError("FPGAFlow 1.0 runtime config must be named fpga-project.toml; use migrate-config for legacy files")
+    try:
+        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise ValueError(f"无法读取项目配置：{path}: {exc}") from exc
+    if raw.get("schema_version") != 2 or not isinstance(raw.get("project"), dict):
+        raise ValueError(f"FPGAFlow 1.0 执行只读取 schema_version=2 的 fpga-project.toml；请先运行 migrate-config --source {path}")
+    return path
+
+
+def _runtime_engine(args: argparse.Namespace) -> FlowEngine:
+    project_arg = getattr(args, "project", None)
+    config_arg = getattr(args, "config", None)
+    if project_arg and config_arg:
+        raise ValueError("--project 和 --config 不能同时指定")
+    config_path = project_arg or config_arg or "fpga-project.toml"
+    path = _require_unified_config(config_path)
+    return FlowEngine.from_file(path, providers=builtin_providers(), progress_callback=_progress)
+
+
+def _pre_engine_action(args: argparse.Namespace) -> int | None:
+    action = args.action
+    as_json = bool(getattr(args, "json_output", False))
+    result: dict[str, Any] | None = None
+    try:
+        if action == "inspect":
+            from .intake import inspect_project, project_manifest_template
+            from .ross_bridge import default_local_config
+            result = inspect_project(args.source)
+            if args.make_manifest:
+                result["manifest_proposal"] = project_manifest_template(result, args.project_id)
+            if args.report:
+                report_path = Path(args.report).expanduser().resolve()
+            else:
+                report_path = default_local_config().parent / "intakes" / f"{result['intake_id']}.json"
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            report_path.write_text(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+            result["report_path"] = str(report_path)
+        elif action in {"manifest-preview", "manifest-apply"}:
+            from .intake import apply_manifest_write, preview_manifest_write
+            root = Path(args.project_root).expanduser().resolve(strict=True)
+            content = Path(args.manifest).expanduser().read_text(encoding="utf-8")
+            preview = preview_manifest_write(root, content, args.expected_sha256)
+            if action == "manifest-apply":
+                from .ross_bridge import default_local_config
+                result = apply_manifest_write(root, content, default_local_config().parent,
+                                              args.expected_sha256)
+            else:
+                result = preview
+        elif action == "migrate-config":
+            from .config_migration import apply_legacy_config_migration, convert_legacy_config
+            from .ross_bridge import default_local_config
+            if args.apply:
+                result = apply_legacy_config_migration(args.source, default_local_config().parent, args.output)
+            else:
+                result = convert_legacy_config(args.source, args.output)
+        elif action in {"amd-doc-search", "vivado-diagnose"}:
+            from .ross_bridge import diagnose_vivado_read_only, search_amd_documentation
+            if action == "amd-doc-search":
+                result = asyncio.run(search_amd_documentation(args.query, version=args.version,
+                    family=args.family, tool=args.tool, limit=args.limit))
+            else:
+                result = asyncio.run(diagnose_vivado_read_only(args.operation,
+                    session_id=args.session_id, query=args.query))
+        elif action == "mcp":
+            from .mcp_server import run_stdio_server
+            path = _require_unified_config(getattr(args, "project", None) or
+                                           getattr(args, "config", None) or "fpga-project.toml")
+            run_stdio_server(path)
+            return 0
+        elif action in {"fast-plan", "fast-run", "release-plan", "release-run", "task-start", "task-update", "handoff",
+                        "checkpoint-begin", "checkpoint-complete", "checkpoints", "rollback", "approve-plan",
+                        "vivado-project-files"}:
+            engine = _runtime_engine(args)
+            state_dir = _state_dir(engine)
+            if action == "vivado-project-files":
+                from .vivado_inventory import inspect_vivado_project
+                result = inspect_vivado_project(engine, args.xpr, used_in=args.used_in)
+            elif action == "fast-plan":
+                from .iteration import plan_iteration
+                result = plan_iteration(engine, changed_paths=args.changed or None,
+                    base_revision=args.base_revision, additional_stages=args.stage,
+                    additional_suites=args.suite, rationale=args.rationale, task_id=args.task_id)
+            elif action == "fast-run":
+                from .iteration import execute_iteration_plan
+                result = execute_iteration_plan(engine, args.plan_id, approval_id=args.approval_id,
+                                                allow_side_effects=args.allow_side_effects)
+            elif action == "release-plan":
+                from .release_v1 import plan_release
+                result = plan_release(engine, args.version, target=args.target,
+                                      include_optional=args.include_optional, task_id=args.task_id)
+            elif action == "release-run":
+                from .release_v1 import execute_release_plan
+                result = execute_release_plan(engine, args.plan_id, approval_id=args.approval_id,
+                                              allow_side_effects=args.allow_side_effects)
+            elif action == "task-start":
+                from .provenance import source_identity
+                from .task_journal import TaskJournal
+                result = TaskJournal(state_dir).create(args.goal, engine.profile.root,
+                    project_id=engine.profile.project_id, mode=args.mode,
+                    source_identity=source_identity(engine.profile), owner_agent=args.owner_agent)
+            elif action == "task-update":
+                from .task_journal import TaskJournal
+                updates: dict[str, Any] = {}
+                for name in ("status", "next_action", "delivery_id"):
+                    value = getattr(args, name)
+                    if value is not None:
+                        updates[name] = value
+                for name, value in (("decisions", args.decision), ("acceptance", args.acceptance),
+                                    ("unverified", args.unverified), ("run_ids", args.run_id),
+                                    ("checkpoints", args.checkpoint_id)):
+                    if value:
+                        updates[name] = value
+                result = TaskJournal(state_dir).update(args.task_id, updates)
+            elif action == "handoff":
+                from .task_journal import TaskJournal
+                result = TaskJournal(state_dir).export_handoff(args.task_id, format=args.format)
+            elif action == "checkpoint-begin":
+                from .checkpoints import begin_checkpoint
+                checkpoint_id = args.checkpoint_id or uuid.uuid4().hex
+                result = begin_checkpoint(engine.profile.root, state_dir, checkpoint_id,
+                    args.paths, label=args.label, task_id=args.task_id)
+            elif action == "checkpoint-complete":
+                from .checkpoints import complete_checkpoint
+                if args.passed and args.failed:
+                    raise ValueError("--passed 与 --failed 不能同时使用")
+                passed = True if args.passed else False if args.failed else None
+                result = complete_checkpoint(state_dir, engine.profile.root, args.checkpoint_id,
+                                             passed=passed, run_ids=args.run_id)
+            elif action == "checkpoints":
+                from .checkpoints import list_checkpoints
+                result = {"checkpoints": list_checkpoints(state_dir, engine.profile.root)}
+            elif action == "rollback":
+                from .checkpoints import rollback_checkpoint
+                result = rollback_checkpoint(state_dir, engine.profile.root, args.checkpoint_id)
+            elif action == "approve-plan":
+                if not sys.stdin.isatty():
+                    raise ValueError("计划授权必须在交互式终端中签发")
+                from .approvals import issue_plan_approval
+                expected = f"AUTHORIZE {args.plan_id}"
+                typed = input(f"确认授权此计划，请输入 {expected}: ")
+                result = issue_plan_approval(state_dir, args.plan_id, typed,
+                                             ttl_minutes=args.ttl_minutes)
+        else:
+            return None
+    except (OSError, ValueError, ImportError, RuntimeError) as exc:
+        failure = {"status": "failed", "error_code": getattr(exc, "code", type(exc).__name__),
+                   "error": str(exc)}
+        if as_json:
+            print(json.dumps(failure, ensure_ascii=False, sort_keys=True))
+        else:
+            print(f"[{failure['error_code']}] {failure['error']}", file=sys.stderr)
+        return 1
+    if result is None:
+        return None
+    if as_json:
+        print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
+    else:
+        print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
+    return 1 if result.get("status") in {
+        "failed", "error", "needs-mapping", "needs-agent-plan", "needs-fast-gate",
+        "needs-change-scope", "needs-release-configuration", "blocked", "conflict",
+    } else 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -292,17 +589,27 @@ def main(argv: Sequence[str] | None = None) -> int:
                        "error": str(exc)}
             print(json.dumps(failure, ensure_ascii=False, sort_keys=True))
             return 1
+    pre_engine_result = _pre_engine_action(args)
+    if pre_engine_result is not None:
+        return pre_engine_result
     if args.action == "run":
         parser.error("run 需要 --workspace <fpga-workspace.toml>")
     if args.config and args.project:
         parser.error("--config 和 --project 不能同时指定")
     config_path = args.project or args.config
     if config_path is None:
-        config_path = "fpga-project.toml" if Path("fpga-project.toml").is_file() else "fpga-flow.toml"
+        config_path = "fpga-project.toml"
     # Progress is written to stderr, so JSON stdout remains parseable while long runs stay visible.
     progress = _progress
     try:
+        config_path = _require_unified_config(config_path)
         engine = FlowEngine.from_file(config_path, providers=builtin_providers(), progress_callback=progress)
+        strict_mode = (engine.profile.iteration_policy.get("strict_mode") is True
+                       or engine.profile.release_policy.get("strict_mode") is True)
+        if args.action == "release":
+            raise ValueError("FPGAFlow 1.0 稳定点发布必须先运行 release-plan，再运行 release-run")
+        if strict_mode and args.action in {"build", "validate", "deploy"}:
+            raise ValueError("严格模式要求通过 fast-plan/fast-run 或 release-plan/release-run 操作")
         if args.action == "inventory":
             result = engine.write_project_inventory(wait_lock=args.wait_lock)
         elif args.action == "migrate-hardware":

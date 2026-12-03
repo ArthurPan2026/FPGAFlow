@@ -11,7 +11,7 @@ from typing import Any, Mapping, Sequence
 
 from .models import BundleConfig, ExternalDependencyConfig, FlowConfig, StageConfig, ToolchainConfig
 from .bundle import BundleError, artifact_producers
-from .project import ProjectDescriptor, ProjectError, default_state_dir, load_project
+from .project import ProjectDescriptor, ProjectError, default_state_dir, load_project, normalize_unified_manifest
 from .profiles import load_project_profile
 
 
@@ -19,7 +19,8 @@ SUPPORTED_SCHEMA_VERSION = 1
 STAGE_KINDS = frozenset({"build", "test", "validate", "deploy"})
 STAGE_RUNNERS = frozenset({"command", "amd.zynq.jtag", "amd.qspi.program", "amd.uart.commands"})
 DEFAULT_OUTPUT_DIR = "out/fpga-flow"
-_TOP_KEYS = {"schema_version", "project", "flow", "toolchains", "targets", "stages", "suites", "bundle", "external_dependencies"}
+_TOP_KEYS = {"schema_version", "project", "flow", "toolchains", "targets", "stages", "suites", "bundle",
+             "external_dependencies", "dependencies", "tests", "exports", "validation", "adapters"}
 _PROJECT_KEYS = {"name", "description"}
 _FLOW_KEYS = {"output_dir", "default_target", "max_parallel_stages"}
 _TOOLCHAIN_KEYS = {"command", "version_args", "expected_version", "version_command", "failure_markers"}
@@ -157,7 +158,7 @@ def _load_local_overrides(
     base: dict[str, Any],
     *,
     default_path: Path | None = None,
-) -> None:
+) -> tuple[Path, ...]:
     """Load host-specific executable and board transport overrides."""
     configured = os.environ.get("FPGA_FLOW_LOCAL_CONFIG")
     local_path = (
@@ -170,16 +171,31 @@ def _load_local_overrides(
     if not local_path.is_file():
         if configured:
             raise ProfileError(f"本地覆盖配置不存在：{local_path.resolve()}")
-        return
+        defaults = [Path("/tools/AMDDesignTools")] if Path("/tools/AMDDesignTools").is_dir() else []
+        return tuple(defaults)
     try:
         with local_path.open("rb") as stream:
             local = tomllib.load(stream)
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise ProfileError(f"无法读取本地覆盖配置 {local_path.resolve()}：{exc}") from exc
 
-    unknown = sorted(set(local) - {"toolchains", "targets", "stages"})
+    unknown = sorted(set(local) - {"toolchains", "targets", "stages", "toolchain_roots", "providers"})
     if unknown:
-        raise ProfileError("本地覆盖配置只允许 toolchains、targets 和 stages：" + ", ".join(unknown))
+        raise ProfileError("本地覆盖配置包含不支持的键：" + ", ".join(unknown))
+    roots_value = local.get("toolchain_roots", [])
+    if not isinstance(roots_value, list) or any(not isinstance(item, str) or not item.strip() for item in roots_value):
+        raise ProfileError("local.toolchain_roots 必须是非空字符串数组")
+    roots = []
+    for item in roots_value:
+        candidate = Path(item).expanduser()
+        if not candidate.is_absolute():
+            candidate = local_path.parent / candidate
+        roots.append(candidate.resolve(strict=False))
+    default_root = Path("/tools/AMDDesignTools")
+    if default_root.is_dir() and default_root.resolve() not in roots:
+        roots.append(default_root.resolve())
+    if not isinstance(local.get("providers", {}), dict):
+        raise ProfileError("local.providers 必须是 TOML 表")
 
     for name, values in _table(local.get("toolchains", {}), "local.toolchains").items():
         if name not in base.get("toolchains", {}):
@@ -216,6 +232,7 @@ def _load_local_overrides(
                 current = {}
             current.update(_string_table(overrides["env"], f"local.stages.{name}.env"))
             base["stages"][name]["env"] = current
+    return tuple(roots)
 
 
 def load_profile(config_path: str | Path) -> FlowConfig:
@@ -229,19 +246,25 @@ def load_profile(config_path: str | Path) -> FlowConfig:
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise ProfileError(f"无法读取配置文件 {path}：{exc}") from exc
     project_descriptor: ProjectDescriptor | None = None
+    manifest_metadata: dict[str, Any] = {}
     project_table = raw.get("project")
-    if "stages" not in raw and isinstance(project_table, dict) and "profile" in project_table:
+    if raw.get("schema_version") == 2 and isinstance(project_table, dict):
+        try:
+            raw, project_descriptor, manifest_metadata = normalize_unified_manifest(path, raw)
+        except ProjectError as exc:
+            raise ProfileError(str(exc)) from exc
+    elif "stages" not in raw and isinstance(project_table, dict) and "profile" in project_table:
         try:
             project_descriptor = load_project(path)
             raw = load_project_profile(project_descriptor)
         except ProjectError as exc:
             raise ProfileError(str(exc)) from exc
-    local_config = (
-        default_state_dir(project_descriptor) / "fpga-flow.local.toml"
-        if project_descriptor is not None
-        else None
-    )
-    _load_local_overrides(path, raw, default_path=local_config)
+    if project_descriptor is not None:
+        from .ross_bridge import default_local_config
+        local_config = default_local_config()
+    else:
+        local_config = path.with_name("fpga-flow.local.toml")
+    toolchain_roots = _load_local_overrides(path, raw, default_path=local_config)
 
     extras = sorted(set(raw) - _TOP_KEYS)
     if extras:
@@ -375,7 +398,10 @@ def load_profile(config_path: str | Path) -> FlowConfig:
         )
 
     raw_stages = _table(raw.get("stages"), "stages")
-    if not raw_stages:
+    if not raw_stages and not (
+        project_descriptor is not None
+        and project_descriptor.manifest_schema_version == 2
+    ):
         raise ProfileError("stages 至少需要包含一个阶段")
     stages: dict[str, StageConfig] = {}
     for name, value in raw_stages.items():
@@ -496,7 +522,15 @@ def load_profile(config_path: str | Path) -> FlowConfig:
         bundle=bundle,
         external_dependencies=MappingProxyType(external_dependencies),
         state_dir=default_state_dir(project_descriptor) if project_descriptor else None,
+        toolchain_roots=toolchain_roots,
         project_descriptor=project_descriptor,
+        project_id=manifest_metadata.get("project_id") or (project_descriptor.project_id if project_descriptor else None),
+        project_version=manifest_metadata.get("project_version") or (project_descriptor.project_version if project_descriptor else None),
+        project_manifest_schema_version=manifest_metadata.get("manifest_schema_version", 1),
+        intake_metadata=MappingProxyType(dict(manifest_metadata.get("intake", {}))),
+        iteration_policy=MappingProxyType(dict(manifest_metadata.get("iteration", {}))),
+        release_policy=MappingProxyType(dict(manifest_metadata.get("release", {}))),
+        delivery_policy=MappingProxyType(dict(manifest_metadata.get("delivery", {}))),
     )
     # 校验所有阶段，包括当前选择的套件无法到达的循环依赖。
     topological_order(config, tuple(stages))

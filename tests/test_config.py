@@ -459,6 +459,16 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual(profile.stages["board_smoke"].env["FPGA_UART_DEVICE"], "/dev/ttyUSB4")
             self.assertEqual(profile.targets["zybo"]["part"], "xc7z020clg400-1")
 
+    def test_local_overlay_adds_toolchain_install_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / "fpga-flow.toml"
+            local = root / "fpga-flow.local.toml"
+            config.write_text(NON_HLS_PROFILE, encoding="utf-8")
+            local.write_text('toolchain_roots = ["tools/AMD"]\n', encoding="utf-8")
+            profile = load_profile(config)
+            self.assertIn((root / "tools" / "AMD").resolve(), profile.toolchain_roots)
+
     def test_local_overlay_cannot_change_hardware_identity(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

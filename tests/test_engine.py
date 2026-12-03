@@ -292,7 +292,7 @@ class EngineIntegrationTests(unittest.TestCase):
         first_run_id = first["stages"][0]["run_id"]
         first_run_dir = engine.store.run_path(first_run_id).parent
         self.assertEqual(json.loads((first_run_dir / "run.json").read_text(encoding="utf-8"))["run_id"], first_run_id)
-        self.assertEqual(engine.store.read_run_record(first_run_id)["fpga_flow_version"], "0.3.1")
+        self.assertEqual(engine.store.read_run_record(first_run_id)["fpga_flow_version"], "1.0.0")
         self.assertEqual(json.loads((first_run_dir / "command.json").read_text(encoding="utf-8"))["argv"][0], sys.executable)
         self.assertEqual((self.root / "out/counter.txt").read_text(encoding="utf-8"), "1")
         second = engine.build("hardware")
@@ -644,14 +644,15 @@ class EngineIntegrationTests(unittest.TestCase):
         self.assertNotEqual(first_validation["fingerprint"], second_validation["fingerprint"])
         self.assertEqual((self.root / "out/hardware-count.txt").read_text(encoding="utf-8"), "1")
 
-    def test_cli_plan_config_option_works_after_subcommand_and_outputs_json(self) -> None:
+    def test_cli_plan_rejects_legacy_config_and_points_to_migration(self) -> None:
         profile = _write_profile(self.root, {"hardware": _count_stage("out/hardware.bit")})
         stdout = io.StringIO()
         with redirect_stdout(stdout):
             exit_code = main(["plan", "--config", str(profile), "--json"])
-        self.assertEqual(exit_code, 0)
+        self.assertEqual(exit_code, 1)
         result = json.loads(stdout.getvalue())
-        self.assertFalse(result["commands_launched"])
+        self.assertEqual(result["status"], "failed")
+        self.assertIn("migrate-config", result["error"])
         self.assertFalse((self.root / "out/hardware.bit").exists())
 
     def test_uart_only_profile_change_preserves_jtag_fingerprint_but_updates_uart_validation(self) -> None:

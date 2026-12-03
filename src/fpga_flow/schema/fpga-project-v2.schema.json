@@ -1,0 +1,446 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://panfpga.org/schemas/fpga-project-v2.schema.json",
+  "title": "FPGAFlow unified FPGA project manifest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "project",
+    "workflow"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "project": {
+      "$ref": "#/$defs/project"
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "output_dir": {
+          "$ref": "#/$defs/relativePath"
+        }
+      }
+    },
+    "intake": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "report_id": {
+          "type": "string"
+        },
+        "project_type": {
+          "type": "string"
+        },
+        "vivado_version": {
+          "type": "string"
+        },
+        "part": {
+          "type": "string"
+        },
+        "board_id": {
+          "type": "string"
+        },
+        "entrypoints": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/relativePath"
+          }
+        },
+        "source_roots": {
+          "$ref": "#/$defs/pathList"
+        },
+        "hls_source_roots": {
+          "$ref": "#/$defs/pathList"
+        },
+        "software_source_roots": {
+          "$ref": "#/$defs/pathList"
+        },
+        "test_source_roots": {
+          "$ref": "#/$defs/pathList"
+        },
+        "package_source_roots": {
+          "$ref": "#/$defs/pathList"
+        }
+      }
+    },
+    "workflow": {
+      "$ref": "#/$defs/workflow"
+    },
+    "iteration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default_mode": {
+          "enum": [
+            "fast",
+            "release"
+          ]
+        },
+        "strict_mode": {
+          "type": "boolean"
+        },
+        "fast_suites": {
+          "$ref": "#/$defs/nameList"
+        },
+        "rules": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/iterationRule"
+          }
+        }
+      }
+    },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required_suites": {
+          "$ref": "#/$defs/nameList"
+        },
+        "optional_suites": {
+          "$ref": "#/$defs/nameList"
+        },
+        "required_stages": {
+          "$ref": "#/$defs/nameList"
+        },
+        "strict_mode": {
+          "type": "boolean"
+        }
+      }
+    },
+    "delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "enum": [
+            "local_bundle"
+          ]
+        },
+        "directory": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "artifacts": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/relativePath"
+          }
+        }
+      }
+    },
+    "board": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "integer",
+          "boolean"
+        ]
+      }
+    },
+    "tools": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object"
+      }
+    },
+    "tests": {
+      "type": "object"
+    },
+    "exports": {
+      "type": "object"
+    },
+    "validation": {
+      "type": "object"
+    },
+    "adapters": {
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "anyOf": [
+          {
+            "pattern": "^/"
+          },
+          {
+            "pattern": "^[A-Za-z]:"
+          },
+          {
+            "pattern": "\\\\"
+          },
+          {
+            "pattern": "(^|/)\\.\\.(/|$)"
+          }
+        ]
+      }
+    },
+    "pathList": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/relativePath"
+      }
+    },
+    "nameList": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profile": {
+          "const": "custom"
+        },
+        "version": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "workflow": {
+      "type": "object",
+      "required": [
+        "schema_version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "project": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "flow": {
+          "type": "object",
+          "properties": {
+            "output_dir": {
+              "$ref": "#/$defs/relativePath"
+            },
+            "default_target": {
+              "type": "string"
+            },
+            "max_parallel_stages": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "additionalProperties": true
+        },
+        "toolchains": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/toolchain"
+          }
+        },
+        "targets": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "stages": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/stage"
+          }
+        },
+        "suites": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/nameList"
+          }
+        },
+        "bundle": {
+          "type": "object"
+        },
+        "external_dependencies": {
+          "type": "object"
+        }
+      }
+    },
+    "toolchain": {
+      "type": "object",
+      "required": [
+        "command"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "version_args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "version_command": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "expected_version": {
+          "type": "string"
+        },
+        "failure_markers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "kind": {
+          "enum": [
+            "build",
+            "test",
+            "validate",
+            "deploy"
+          ]
+        },
+        "needs": {
+          "$ref": "#/$defs/nameList"
+        },
+        "inputs": {
+          "$ref": "#/$defs/pathList"
+        },
+        "outputs": {
+          "$ref": "#/$defs/pathList"
+        },
+        "toolchains": {
+          "$ref": "#/$defs/nameList"
+        },
+        "command": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "cwd": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "success_markers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "failure_markers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "side_effects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "target": {
+          "type": "string"
+        },
+        "runner": {
+          "type": "string"
+        },
+        "options": {
+          "type": "object"
+        }
+      }
+    },
+    "iterationRule": {
+      "type": "object",
+      "required": [
+        "paths"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "paths": {
+          "$ref": "#/$defs/pathList"
+        },
+        "stages": {
+          "$ref": "#/$defs/nameList"
+        },
+        "suites": {
+          "$ref": "#/$defs/nameList"
+        },
+        "functional": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

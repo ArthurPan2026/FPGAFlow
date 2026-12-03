@@ -1,0 +1,20 @@
+# Copy outside the repository to ~/.local/state/fpga-flow/fpga-flow.local.toml (Linux),
+# or %LOCALAPPDATA%/FPGAFlow/fpga-flow.local.toml (Windows).
+# Keep license and SSH credentials in the host's environment/agent, not in this file.
+toolchain_roots = ["/tools/AMDDesignTools"]
+
+[toolchains.vivado]
+command = "vivado"
+
+[toolchains.vitis]
+command = "vitis"
+
+# Optional remote MCP provider. Values are server-specific; AMD Ross installations
+# normally expose the vivado_doc_search tool over Streamable HTTP.
+[providers.amd_doc_search]
+url = "http://127.0.0.1:8080/mcp/doc-search"
+
+# Optional AMD Vivado MCP provider. FPGAFlow only forwards its read-only allowlist.
+[providers.vivado_mcp]
+command = "/path/to/vivado-mcp-server"
+args = []

@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath
 import xml.etree.ElementTree as ET
 from typing import Any, Callable, Mapping
 from .locking import ProjectRunLock, RunLockError
+from .config import load_profile
 from .project import ProjectDescriptor, ProjectError, load_project
 
 SCHEMA_VERSION = 1
@@ -174,8 +175,14 @@ def load_workspace(path: str | Path) -> WorkspaceConfig:
             raise WorkspaceError(f"project manifest is a symlink: {candidate}")
         project_manifest = candidate.resolve(strict=True)
         try:
-            descriptor = load_project(project_manifest)
-        except ProjectError as exc:
+            raw_project = tomllib.loads(project_manifest.read_text(encoding="utf-8"))
+            if raw_project.get("schema_version") == 2:
+                descriptor = load_profile(project_manifest).project_descriptor
+                if descriptor is None:
+                    raise WorkspaceError(f"schema-v2 project {name!r} has no project descriptor")
+            else:
+                descriptor = load_project(project_manifest)
+        except (OSError, tomllib.TOMLDecodeError, ProjectError, ValueError) as exc:
             raise WorkspaceError(f"invalid project {name!r}: {exc}") from exc
         projects[name] = WorkspaceProject(name, project_manifest, descriptor)
     nodes_raw = raw["nodes"]
@@ -327,7 +334,8 @@ def _find_release(config: WorkspaceConfig, node: WorkspaceNode, results: Mapping
         raise WorkspaceError(f"source node has no successful {stage_name!r} stage")
     stage = matches[0]
     source_project = config.projects[str(raw["source_project"])]
-    canonical_version = source_project.descriptor.package_version
+    canonical_version = (source_project.descriptor.package_version
+                         or source_project.descriptor.project_version)
     if not isinstance(canonical_version, str) or not canonical_version:
         raise WorkspaceError("canonical project has no package VERSION")
     pinned_version = raw.get("expected_version")
@@ -441,8 +449,26 @@ class WorkspaceDAG:
     def _flow(self, project: WorkspaceProject, node: WorkspaceNode, run_dir: Path,
               force: bool, allow_side_effects: bool, allow_destructive: bool) -> Mapping[str, Any]:
         raw = node.raw
-        argv = [*self._cli(), "--project", str(project.manifest), "--json", "--details"]
         action = raw["action"]
+        if action == "release" and project.descriptor.manifest_schema_version == 2:
+            from .engine import FlowEngine
+            from .providers.amd import builtin_providers
+            from .release_v1 import execute_release_plan, plan_release
+            version = project.descriptor.project_version or project.descriptor.package_version
+            if not isinstance(version, str) or not version:
+                raise WorkspaceError(f"schema-v2 project {project.name!r} has no release version")
+            engine = FlowEngine.from_file(project.manifest, providers=builtin_providers())
+            plan = plan_release(engine, version, target=raw.get("target"))
+            if plan.get("status") != "ready":
+                raise WorkspaceError(f"project {project.name!r} release plan is {plan.get('status')!r}: {plan.get('blockers')}")
+            outcome = execute_release_plan(engine, plan["plan_id"], allow_side_effects=allow_side_effects,
+                                           force=force)
+            if outcome.get("status") != "released":
+                raise WorkspaceError(f"project {project.name!r} stable release failed")
+            return {"command": ["release-plan", "release-run", plan["plan_id"]],
+                    "exit_code": 0, "release_plan": plan, "flow": outcome["release"],
+                    "delivery": outcome["delivery"]}
+        argv = [*self._cli(), "--project", str(project.manifest), "--json", "--details"]
         if action == "validate":
             argv += ["validate", "--suite", str(raw["suite"])]
             if force: argv.append("--force")

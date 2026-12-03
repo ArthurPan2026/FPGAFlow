@@ -75,4 +75,12 @@ class FlowConfig:
     bundle: BundleConfig | None = None
     external_dependencies: Mapping[str, ExternalDependencyConfig] = field(default_factory=dict)
     state_dir: Path | None = None
+    toolchain_roots: tuple[Path, ...] = ()
     project_descriptor: Any | None = None
+    project_id: str | None = None
+    project_version: str | None = None
+    project_manifest_schema_version: int = 1
+    intake_metadata: Mapping[str, Any] = field(default_factory=dict)
+    iteration_policy: Mapping[str, Any] = field(default_factory=dict)
+    release_policy: Mapping[str, Any] = field(default_factory=dict)
+    delivery_policy: Mapping[str, Any] = field(default_factory=dict)

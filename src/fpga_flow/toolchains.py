@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import re
+import os
 import shutil
 from typing import Sequence
 
@@ -28,6 +29,60 @@ class ToolchainResult:
         return self.status in {"ok", "warning"}
 
 
+def discover_toolchain_executable(name: str, command: str, roots: Sequence[Path] = (),
+                                   expected_version: str | None = None) -> str | None:
+    """Resolve AMD executables from configured installation roots when PATH is sparse."""
+    resolved = shutil.which(command)
+    if resolved:
+        return resolved
+    configured = Path(command).expanduser()
+    if configured.is_absolute() and configured.is_file():
+        return str(configured.resolve())
+    binary = configured.name
+    names = (binary, binary + ".bat", binary + ".exe")
+    def vendor_paths(folders: Sequence[str], executables: Sequence[str]) -> tuple[str, ...]:
+        return tuple(f"{folder + '/' if folder else ''}bin/{tool}"
+                     for folder in folders for tool in executables)
+
+    aliases = {
+        "vivado": vendor_paths(("Vivado", ""), ("vivado", "vivado.bat", "vivado.exe")),
+        "vitis": vendor_paths(("Vitis", ""), ("vitis", "vitis.bat", "vitis.exe")),
+        "vitis_hls": vendor_paths(("Vitis", "Vivado", ""), ("vitis_hls", "vitis_hls.bat", "vitis_hls.exe")),
+        "bootgen": vendor_paths(("Vitis", "Vivado", ""), ("bootgen", "bootgen.bat", "bootgen.exe")),
+    }
+    relative_candidates = aliases.get(name.casefold(), tuple(f"bin/{item}" for item in names))
+    search_roots = list(roots)
+    default_root = Path("/tools/AMDDesignTools")
+    if default_root.is_dir() and default_root not in search_roots:
+        search_roots.append(default_root)
+    candidates: list[Path] = []
+    for root_value in search_roots:
+        root = Path(root_value).expanduser()
+        if not root.is_dir():
+            continue
+        candidates.extend(root / item for item in relative_candidates)
+        candidates.extend(root / "bin" / item for item in names)
+        try:
+            versions = [item for item in root.iterdir() if item.is_dir()]
+        except OSError:
+            versions = []
+        versions.sort(key=lambda item: tuple((0, int(part)) if part.isdigit() else (1, part.casefold())
+                                             for part in re.split(r"([0-9]+)", item.name)), reverse=True)
+        for version_dir in versions:
+            candidates.extend(version_dir / item for item in relative_candidates)
+            candidates.extend(version_dir.glob(f"*/bin/{binary}"))
+    existing = [candidate.resolve() for candidate in candidates if candidate.is_file()
+                and (os.name == "nt" or os.access(candidate, os.X_OK))]
+    if not existing:
+        return None
+    if expected_version:
+        matching = [item for item in existing if expected_version.casefold() in str(item).casefold()]
+        if matching:
+            return str(matching[0])
+    existing.sort(key=lambda item: str(item), reverse=True)
+    return str(existing[0])
+
+
 def probe_toolchain(
     name: str,
     command: str,
@@ -37,11 +92,10 @@ def probe_toolchain(
     cwd: Path,
     log_dir: Path | None = None,
     failure_markers: Sequence[str] = (),
+    search_roots: Sequence[Path] = (),
 ) -> ToolchainResult:
     """解析可执行程序，检查退出状态、致命输出和版本锁。"""
-    resolved = shutil.which(command)
-    if resolved is None and Path(command).is_absolute() and Path(command).is_file():
-        resolved = str(Path(command).resolve())
+    resolved = discover_toolchain_executable(name, command, search_roots, expected_version)
     if resolved is None:
         return ToolchainResult(name, command, None, expected_version, None, "missing",
                                f"未找到可执行程序：{command}")

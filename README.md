@@ -1,69 +1,87 @@
 # FPGAFlow
 
-FPGAFlow 是面向 AMD Vivado/Vitis 工程的 Python 构建工具。它依据项目清单执行构建、验证和部署，使用内容指纹复用产物，并保存每次运行的输入、命令、工具版本和结果。当前版本为 `0.3.1`，运行环境为 Python 3.15 或更新版本。
+FPGAFlow 1.0.0 coordinates external Agents through project intake, fast iteration, stable releases, rollback and task handoff. The LLM stays outside FPGAFlow. Flow owns project evidence, versioned tool execution, precise cache decisions, checkpoints and delivery records.
 
-## 架构总览
+## Start here
 
-![FPGAFlow 架构总览](docs/figures/flow-overview.svg)
-
-图 1 项目清单描述工程，执行引擎调度阶段，provider 连接工具和设备。运行记录将源码、产物与验证结果关联。详细设计与跨项目流程见[架构说明](docs/architecture.md)。
-
-## 安装与开始使用
+Use Python 3.15 or newer. Install FPGAFlow and, when an Agent client needs it, the optional MCP extra:
 
 ```sh
-git clone https://github.com/ArthurPan2026/FPGAFlow.git
-cd FPGAFlow
 python3.15 -m venv .venv
 . .venv/bin/activate
-python -m pip install '.[uart]'
+python -m pip install .
+python -m pip install '.[mcp]'
 fpga-flow --version
 ```
 
-Windows PowerShell 使用 `.venv\Scripts\Activate.ps1` 激活环境。Vivado、Vitis、Bootgen 与板卡驱动按消费项目要求安装。
-
-在 FPGA 工程根目录运行以下命令。
+Inspect a new project before adding a workflow. The command reads source files and ZIP members; it never runs Tcl, Make, HLS, SDK or Vitis scripts.
 
 ```sh
-fpga-flow --project fpga-project.toml inventory
-fpga-flow --project fpga-project.toml plan
-fpga-flow --project fpga-project.toml build --stage boot --with-deps
-fpga-flow --project fpga-project.toml validate --suite host
-fpga-flow --project fpga-project.toml history --limit 10
+fpga-flow inspect /path/to/project --make-manifest
+fpga-flow migrate-config --source /path/to/old/fpga-flow.toml
+fpga-flow --project /path/to/project/fpga-project.toml doctor
+fpga-flow --project /path/to/project/fpga-project.toml plan
 ```
 
-## 工程清单与跨项目构建
-
-`fpga-project.toml` 声明工程入口、工具版本、目标板、输入、测试和产物。Vivado XPR、Block Design、RTL、PS 源码和板级规则由消费项目管理。内置 profile 提供通用阶段，`--config` 接受完整 profile。
-
-`fpga-workspace.toml` 把多个项目连接成 DAG，适用于共享 IP 发布、校验导入、消费工程构建和部署。
+Review and apply a generated schema-v2 manifest explicitly:
 
 ```sh
-fpga-flow --workspace fpga-workspace.toml plan --json
-fpga-flow --workspace fpga-workspace.toml run --allow-side-effects --allow-destructive
-fpga-flow --workspace fpga-workspace.toml run --include-optional --allow-side-effects --allow-destructive
+fpga-flow manifest-preview --project-root /path/to/project --manifest /tmp/fpga-project.toml
+fpga-flow manifest-apply --project-root /path/to/project --manifest /tmp/fpga-project.toml
 ```
 
-标记 `optional = true` 的回归默认跳过，`--include-optional` 将其纳入执行。导入节点核验发布包 SHA-256、VLNV、版本和来源，保存导入前后文件树哈希。具体格式见 [workspace 使用说明](docs/workspaces.md)。
+FPGAFlow 1.0 runtime commands read only schema-v2 `fpga-project.toml`. `migrate-config` is the one-time conversion path for 0.3.1 full-flow and descriptor configurations. Migration preserves a recoverable host-local backup and reports unmapped fields.
 
-## 主机配置与执行记录
+## Fast iteration
 
-Vivado/Vitis 路径、硬件服务器和串口保存在仓库外的 `fpga-flow.local.toml`。可通过 `FPGA_FLOW_LOCAL_CONFIG` 指定文件。Linux 状态目录为 `$XDG_STATE_HOME/fpga-flow`，默认 `~/.local/state/fpga-flow`。Windows 使用 `%LOCALAPPDATA%/FPGAFlow`。
-
-`release --stage <阶段>` 用于单独刷新一个 `kind=build` 发布阶段。FPGAFlow 校验该阶段的依赖缓存，只重跑指定阶段。未指定 `--stage` 时，`release` 按完整发布流程执行。
-
-每次运行的日志、输入锁、产物和 `run.json` 位于消费工程的 `build/fpga-flow/runs/<run-id>/`。阶段指纹包括输入文件、依赖产物、命令、工具版本和目标身份。缓存命中时核验输出哈希，成功产物保持独立副本。
-
-JTAG、QSPI 和 UART 通过 provider 执行。持久写入使用 `--allow-destructive`，声明的外部副作用使用 `--allow-side-effects`。资源锁协调 Vivado、Vitis、板卡及串口。UART 支持字面或正则断言，并可等待当前命令回显后匹配响应。
-
-## 开发与验证
+Fast iteration is the default development path. The Agent opens a checkpoint before modifying its declared project files, then asks Flow for the smallest relevant functional plan. Each row says whether it will run, reuse an exact cache entry or be skipped and why.
 
 ```sh
-PYTHONPATH=src python -m unittest discover -s tests -v
-python -m build
+fpga-flow --project fpga-project.toml task-start --goal "Implement the requested behavior"
+fpga-flow --project fpga-project.toml checkpoint-begin --label "iteration 1" --paths src/top.v fpga-project.toml
+fpga-flow --project fpga-project.toml fast-plan --base-revision HEAD~1 --rationale "RTL and focused simulation"
+fpga-flow --project fpga-project.toml fast-run --plan-id <plan-id>
+fpga-flow --project fpga-project.toml checkpoint-complete --checkpoint-id <id> --passed --run-id <run-id>
 ```
 
-CI 在 Windows 和 Linux 执行主机测试。FPGAFlow 0.3.1 定向发布阶段、workspace selector、缓存校验与 wheel 安装结果见 [2026-12-03 定向发布验证](docs/validation-2026-12-03-targeted-release.md)。此前缓存和安装验证见 [2026-12-02 验证记录](docs/validation-2026-12-02.md)。
+A functional change without a reliable targeted test remains unpassed. Add the fastest useful check to the plan or state the verification gap. Broad regression, synthesis, implementation, timing and board tests run when the goal or project policy requires them. Fast-pass and release-pass are different states.
 
-## 许可
+Rollback is path-scoped. It restores only the Agent's recorded changes and leaves a later user edit untouched as a reported conflict. Run logs and artifacts are retained.
 
-FPGAFlow 使用 [Apache-2.0](LICENSE)。
+## Stable release
+
+Stable releases use a reviewed plan and a declared version. Required project gates run; optional suites can be selected. Source identity, toolchain, target, gate status, output hashes and local bundle are written to `delivery.json`.
+
+```sh
+fpga-flow --project fpga-project.toml release-plan --version 1.2.0
+fpga-flow --project fpga-project.toml release-run --plan-id <plan-id>
+```
+
+Remote pushes, PRs, public release publication and board programming require independent authorization. The first version writes a local delivery bundle and patch.
+
+## MCP and AMD Ross
+
+Start the generic MCP-compatible service on a project-bound config:
+
+```sh
+fpga-flow --project /path/to/project/fpga-project.toml mcp
+```
+
+MCP tools cover inspection, manifest preview/apply, doctor, fast/release planning and execution, project status, history, checkpoint/rollback, task handoff, AMD doc search, a read-only Vivado diagnostic allowlist, and Vivado source/constraint compile order through a fixed `open_project -read_only` query. Arbitrary Tcl is not exposed. A Windows client can launch this stdio process via SSH on its Linux tool host; toolchain, license and hardware access remain there. For an XPR, `vivado-project-files` reports the source and constraint order that Vivado resolves at runtime.
+
+Ross Skills guide the Agent's methodology. AMD documentation search and Vivado MCP diagnostics are tools the Agent can call separately. FPGAFlow can forward these providers using `fpga-flow.local.toml`; see [the example](docs/fpga-flow.local.toml.example). AMD tool versions are discovered from the local roots and recorded by `doctor`; FPGAFlow never installs licensed tools.
+
+## Agent guide and architecture
+
+The detailed mandatory sequence and evidence rules are in [the FPGAFlow Agent Skill](.agents/skills/fpga-flow/SKILL.md) and [the workflow guide](docs/agent-workflow.md). Project roots remain the boundary even when nested in a parent Git repository. Project layouts are preserved unless a separate migration is reviewed.
+
+## Development
+
+```sh
+PYTHONPATH=src python3.15 -m unittest discover -s tests -v
+python3.15 -m build
+```
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).

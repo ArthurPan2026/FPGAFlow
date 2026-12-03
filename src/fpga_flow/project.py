@@ -1,11 +1,12 @@
 """Declarative FPGA project inputs and generated source/test inventory."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import hashlib
 import os
 from pathlib import Path, PurePosixPath
+from copy import deepcopy
 import re
 import subprocess
 import tomllib
@@ -16,6 +17,7 @@ from .fingerprint import sha256_file
 
 
 PROJECT_SCHEMA_VERSION = 1
+UNIFIED_PROJECT_SCHEMA_VERSION = 2
 _PROJECT_KEYS = {"id", "name", "profile"}
 _TOP_KEYS = {"schema_version", "project", "board", "vivado", "vitis", "tools", "ip_package", "dependencies", "tests", "build", "exports", "validation", "adapters"}
 _PROFILES = {"zynq7000-vitis", "vivado-ip-package"}
@@ -53,6 +55,14 @@ class ProjectDescriptor:
     export_artifacts: tuple[str, ...]
     validation: Mapping[str, Any]
     adapters: Mapping[str, Any]
+    workflow: Mapping[str, Any] = field(default_factory=dict)
+    intake: Mapping[str, Any] = field(default_factory=dict)
+    iteration: Mapping[str, Any] = field(default_factory=dict)
+    release: Mapping[str, Any] = field(default_factory=dict)
+    delivery: Mapping[str, Any] = field(default_factory=dict)
+    description: str = ""
+    project_version: str | None = None
+    manifest_schema_version: int = PROJECT_SCHEMA_VERSION
 
 
 def _table(value: Any, where: str, allowed: set[str] | None = None) -> dict[str, Any]:
@@ -100,6 +110,140 @@ def _relative(root: Path, value: Any, where: str, *, must_exist: bool = True) ->
     except (OSError, ValueError) as exc:
         raise ProjectError(f"{where} escapes the project or cannot be resolved: {text}") from exc
     return path.as_posix()
+
+
+def normalize_unified_manifest(path: str | Path, outer: Mapping[str, Any]) -> tuple[dict[str, Any], ProjectDescriptor, dict[str, Any]]:
+    """Translate schema-v2 fpga-project.toml into the shared execution profile model."""
+    manifest_path = Path(path).expanduser().resolve(strict=True)
+    root = manifest_path.parent.resolve(strict=True)
+    allowed_outer = {"schema_version", "project", "build", "intake", "workflow", "iteration", "release",
+                     "delivery", "board", "tools", "dependencies", "tests", "exports", "validation", "adapters"}
+    unknown_outer = sorted(set(outer) - allowed_outer)
+    if unknown_outer:
+        raise ProjectError("schema-v2 manifest contains unsupported keys: " + ", ".join(unknown_outer))
+    project = _table(outer.get("project"), "project", {"id", "name", "profile", "version", "description"})
+    project_id = _string(project.get("id"), "project.id")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", project_id):
+        raise ProjectError("project.id must be a short stable identifier")
+    name = _string(project.get("name"), "project.name")
+    if project.get("profile", "custom") != "custom":
+        raise ProjectError("schema-v2 manifests must use project.profile = 'custom'")
+    description = project.get("description", "")
+    if not isinstance(description, str):
+        raise ProjectError("project.description must be a string")
+    project_version = project.get("version")
+    if project_version is not None:
+        project_version = _string(project_version, "project.version")
+
+    workflow = _table(outer.get("workflow"), "workflow",
+        {"schema_version", "project", "flow", "toolchains", "targets", "stages", "suites", "bundle", "external_dependencies"})
+    if workflow.get("schema_version", 1) != 1:
+        raise ProjectError("workflow.schema_version must be 1")
+    normalized = deepcopy(dict(workflow))
+    normalized["schema_version"] = 1
+    normalized["project"] = {"name": name, "description": description}
+    normalized.setdefault("flow", {})
+
+    build = _table(outer.get("build", {}), "build", {"output_dir"})
+    output_dir = _relative(root, build.get("output_dir", "build/fpga-flow"), "build.output_dir", must_exist=False)
+    normalized["flow"]["output_dir"] = output_dir
+
+    board = _table(outer.get("board", {}), "board",
+        {"id", "family", "part", "board_part", "device", "board_id", "flash_type",
+         "flash_size_bytes", "target_device_name", "target_idcode", "pl_target_pattern"})
+    if board:
+        targets = normalized.setdefault("targets", {})
+        target_id = str(board.get("id") or normalized["flow"].get("default_target") or "default")
+        normalized["flow"]["default_target"] = target_id
+        target = dict(targets.get(target_id, {}))
+        target.update(board)
+        targets[target_id] = target
+
+    tools = _table(outer.get("tools", {}), "tools")
+    tool_versions = {str(key): _string(value, f"tools.{key}") for key, value in tools.items()}
+    toolchains = normalized.setdefault("toolchains", {})
+    for name_key, version in tool_versions.items():
+        if name_key in toolchains and isinstance(toolchains[name_key], dict):
+            toolchains[name_key].setdefault("expected_version", version)
+
+    for table_name in ("dependencies", "tests", "exports", "validation", "adapters"):
+        if table_name in outer:
+            normalized[table_name] = deepcopy(outer[table_name])
+
+    intake = _table(outer.get("intake", {}), "intake",
+        {"report_id", "project_type", "vivado_version", "part", "board_id", "entrypoints",
+         "source_roots", "hls_source_roots", "software_source_roots", "test_source_roots",
+         "package_source_roots"})
+    entrypoints = _table(intake.get("entrypoints", {}), "intake.entrypoints",
+                         {"vivado_project", "vitis_app_config", "vivado_scripts"})
+    vivado_project = entrypoints.get("vivado_project")
+    if vivado_project is not None:
+        vivado_project = _relative(root, vivado_project, "intake.entrypoints.vivado_project")
+        if Path(vivado_project).suffix.casefold() != ".xpr":
+            raise ProjectError("intake.entrypoints.vivado_project must be an XPR")
+    vitis_app_config = entrypoints.get("vitis_app_config")
+    if vitis_app_config is not None:
+        vitis_app_config = _relative(root, vitis_app_config, "intake.entrypoints.vitis_app_config")
+    software_roots = tuple(_relative(root, item, "intake.software_source_roots[]")
+        for item in _strings(intake.get("software_source_roots", []), "intake.software_source_roots"))
+    package_roots = tuple(_relative(root, item, "intake.package_source_roots[]")
+        for item in _strings(intake.get("package_source_roots", []), "intake.package_source_roots"))
+    tests_table = _table(normalized.get("tests", {}), "tests",
+        {"source_roots", "suite_stages", "default_success_markers", "bench"})
+    test_roots = tuple(_relative(root, item, "tests.source_roots[]")
+        for item in _strings(tests_table.get("source_roots", []), "tests.source_roots"))
+    suite_stages = _table(tests_table.get("suite_stages", {}), "tests.suite_stages")
+    if any(not isinstance(k, str) or not isinstance(v, str) for k, v in suite_stages.items()):
+        raise ProjectError("tests.suite_stages must map suite names to stage names")
+    markers = _strings(tests_table.get("default_success_markers", ["TEST_PASS"]), "tests.default_success_markers")
+    if not markers:
+        raise ProjectError("tests.default_success_markers must not be empty")
+    test_entries = _parse_test_entries(root, tests_table.get("bench"), suite_stages, markers)
+
+    dependencies = {}
+    for dependency_name, value in _table(normalized.get("dependencies", {}), "dependencies").items():
+        dep = _table(value, f"dependencies.{dependency_name}",
+            {"version", "package_dir", "component_xml", "metadata", "provenance"})
+        package_dir = _relative(root, dep.get("package_dir"), f"dependencies.{dependency_name}.package_dir")
+        component = dep.get("component_xml")
+        component_path = _relative(root, component, f"dependencies.{dependency_name}.component_xml") if component else None
+        metadata = tuple(_relative(root, item, f"dependencies.{dependency_name}.metadata[]")
+            for item in _strings(dep.get("metadata", []), f"dependencies.{dependency_name}.metadata"))
+        dependencies[dependency_name] = {
+            "version": _string(dep.get("version"), f"dependencies.{dependency_name}.version"),
+            "package_dir": package_dir, "component_xml": component_path, "metadata": metadata,
+            "provenance": dict(_table(dep.get("provenance", {}), f"dependencies.{dependency_name}.provenance")),
+        }
+
+    workflow_targets = normalized.get("targets", {})
+    target_id = normalized.get("flow", {}).get("default_target")
+    selected_board = workflow_targets.get(target_id, {}) if isinstance(workflow_targets, dict) else {}
+    adapters = {stage_name: {"inputs": list(stage.get("inputs", []))}
+                for stage_name, stage in normalized.get("stages", {}).items()
+                if isinstance(stage, dict)}
+    validation = _table(normalized.get("validation", {}), "validation", {"stages", "suites"})
+    descriptor = ProjectDescriptor(
+        path=manifest_path, root=root, project_id=project_id, name=name, profile="custom",
+        output_dir=root / output_dir, board=dict(selected_board),
+        tool_versions={**tool_versions, **{key: str(val.get("expected_version"))
+            for key, val in toolchains.items() if isinstance(val, dict) and val.get("expected_version")}},
+        vivado_project=vivado_project, ip_components=(), ip_metadata=(),
+        vitis_app_config=vitis_app_config, software_source_roots=software_roots,
+        package_component_xml=None, package_version_file=None, package_version=None,
+        package_source_roots=package_roots, tests=test_entries, test_source_roots=test_roots,
+        suite_stages={str(k): str(v) for k, v in suite_stages.items()}, dependencies=dependencies,
+        export_dir=None, export_artifacts=(), validation=dict(validation), adapters=adapters,
+        workflow=normalized, intake=dict(intake), iteration=dict(_table(outer.get("iteration", {}), "iteration")),
+        release=dict(_table(outer.get("release", {}), "release")),
+        delivery=dict(_table(outer.get("delivery", {}), "delivery")),
+        description=description, project_version=project_version,
+        manifest_schema_version=UNIFIED_PROJECT_SCHEMA_VERSION,
+    )
+    metadata = {"project_id": project_id, "project_version": project_version,
+                "manifest_schema_version": UNIFIED_PROJECT_SCHEMA_VERSION,
+                "intake": dict(intake), "iteration": dict(outer.get("iteration", {})),
+                "release": dict(outer.get("release", {})), "delivery": dict(outer.get("delivery", {}))}
+    return normalized, descriptor, metadata
 
 
 def load_project(path: str | Path) -> ProjectDescriptor:
