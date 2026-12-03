@@ -209,6 +209,8 @@ def load_workspace(path: str | Path) -> WorkspaceConfig:
                 raise WorkspaceError(f"node {name!r} validate action needs suite")
             if item["action"] == "build" and not isinstance(item.get("stage"), str):
                 raise WorkspaceError(f"node {name!r} build action needs stage")
+            if item["action"] == "release" and "stage" in item and not isinstance(item.get("stage"), str):
+                raise WorkspaceError(f"node {name!r} release stage must be a string")
             if item["action"] == "deploy" and not all(isinstance(item.get(k), str) for k in ("stage", "target")):
                 raise WorkspaceError(f"node {name!r} deploy action needs stage and target")
             for flag in ("side_effects", "destructive", "optional"):
@@ -449,7 +451,10 @@ class WorkspaceDAG:
             if force: argv.append("--force")
         elif action == "release":
             argv += ["release"]
-            if force: argv.append("--force")
+            if raw.get("stage"):
+                argv += ["--stage", str(raw["stage"])]
+            elif force:
+                argv.append("--force")
         else:
             argv += ["deploy", "--target", str(raw["target"]), "--stage", str(raw["stage"])]
             if allow_destructive and raw.get("destructive"): argv.append("--allow-destructive")

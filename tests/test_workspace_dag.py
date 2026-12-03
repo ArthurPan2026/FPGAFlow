@@ -4,6 +4,8 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
+from unittest.mock import patch
 import unittest
 import zipfile
 
@@ -149,6 +151,32 @@ needs = ["import"]
         plan = dag.plan()
         self.assertEqual([item["node"] for item in plan["nodes"]], ["release", "import", "after_import"])
         self.assertFalse(plan["commands_launched"])
+
+    def test_release_stage_selector_is_forwarded_to_flow_cli(self):
+        _, _ = self._workspace()
+        manifest = self.consumer / "fpga-workspace.toml"
+        content = manifest.read_text(encoding="utf-8")
+        anchor = 'action = "release"\n'
+        if content.count(anchor) < 1:
+            raise AssertionError("release action anchor is missing")
+        manifest.write_text(content.replace(anchor, anchor + 'stage = "release"\n', 1), encoding="utf-8")
+        dag = WorkspaceDAG.from_file(manifest)
+        node = dag.config.nodes["release"]
+        captured = {}
+        run_dir = self.root / "targeted-release-run"
+
+        def fake_run(argv, *, cwd, env, stdout, stderr, check):
+            captured["argv"] = list(argv)
+            stdout.write(b'{"status":"succeeded","operation":"release","stages":[]}\n')
+            return SimpleNamespace(returncode=0)
+
+        with patch("fpga_flow.workspace_dag.subprocess.run", side_effect=fake_run):
+            dag._flow(dag.config.projects["canonical"], node, run_dir, False, False, False)
+
+        argv = captured["argv"]
+        self.assertIn("release", argv)
+        stage_index = argv.index("--stage")
+        self.assertEqual(argv[stage_index + 1], "release")
 
     def test_release_import_verifies_hashes_installs_both_archives_and_keeps_backups(self):
         dag, _ = self._workspace()

@@ -11,6 +11,12 @@ workspace 清单把多个项目的 FPGAFlow 阶段连成一张依赖图。项目
 
 plan 只解析配置并检查 DAG，不启动工具。run 按依赖顺序执行。status 显示最近一次运行，history 列出运行记录。
 
+要在既有仿真和 package 校验缓存有效时单独刷新发布归档，运行：
+
+    fpga-flow --project ../EmbeddedVideoIP/fpga-project.toml release --stage release
+
+workspace 的 release flow 节点可设置 `stage = "release"`。FPGAFlow 检查阶段依赖缓存，只执行所选发布阶段；省略 `stage` 时，release 节点按项目完整发布流程运行。
+
 如果阶段会访问开发板或修改外部状态，节点必须标记 side_effects = true。运行时还要传入 --allow-side-effects。破坏性节点用 destructive = true 标记，并要求 --allow-destructive。
 
 回归节点可以标记 optional = true。默认运行会把这类节点记为 skipped，并继续运行其下游节点。需要完整验收时传入 --include-optional。这样快速硬件迭代可以跳过耗时的 host 与 RTL 回归。
@@ -36,6 +42,7 @@ workspace 文件使用 TOML。项目路径相对于 workspace 文件所在目录
     kind = "flow"
     project = "canonical_ip"
     action = "release"
+    stage = "release"
     resources = ["vivado", "python"]
 
     [[nodes]]

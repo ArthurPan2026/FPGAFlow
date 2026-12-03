@@ -1,6 +1,6 @@
 # FPGAFlow
 
-FPGAFlow 是面向 AMD Vivado/Vitis 工程的 Python 构建工具。它依据项目清单执行构建、验证和部署，使用内容指纹复用产物，并保存每次运行的输入、命令、工具版本和结果。当前版本为 `0.3.0`，运行环境为 Python 3.15 或更新版本。
+FPGAFlow 是面向 AMD Vivado/Vitis 工程的 Python 构建工具。它依据项目清单执行构建、验证和部署，使用内容指纹复用产物，并保存每次运行的输入、命令、工具版本和结果。当前版本为 `0.3.1`，运行环境为 Python 3.15 或更新版本。
 
 ## 架构总览
 
@@ -19,7 +19,7 @@ python -m pip install '.[uart]'
 fpga-flow --version
 ```
 
-Windows PowerShell 使用 `.venv\Scripts\Activate.ps1` 激活环境。Vivado、Vitis、Bootgen 与板卡驱动按消费项目要求安装。已发布的 wheel 和源码包见 [GitHub Releases](https://github.com/ArthurPan2026/FPGAFlow/releases)。
+Windows PowerShell 使用 `.venv\Scripts\Activate.ps1` 激活环境。Vivado、Vitis、Bootgen 与板卡驱动按消费项目要求安装。
 
 在 FPGA 工程根目录运行以下命令。
 
@@ -49,6 +49,8 @@ fpga-flow --workspace fpga-workspace.toml run --include-optional --allow-side-ef
 
 Vivado/Vitis 路径、硬件服务器和串口保存在仓库外的 `fpga-flow.local.toml`。可通过 `FPGA_FLOW_LOCAL_CONFIG` 指定文件。Linux 状态目录为 `$XDG_STATE_HOME/fpga-flow`，默认 `~/.local/state/fpga-flow`。Windows 使用 `%LOCALAPPDATA%/FPGAFlow`。
 
+`release --stage <阶段>` 用于单独刷新一个 `kind=build` 发布阶段。FPGAFlow 校验该阶段的依赖缓存，只重跑指定阶段。未指定 `--stage` 时，`release` 按完整发布流程执行。
+
 每次运行的日志、输入锁、产物和 `run.json` 位于消费工程的 `build/fpga-flow/runs/<run-id>/`。阶段指纹包括输入文件、依赖产物、命令、工具版本和目标身份。缓存命中时核验输出哈希，成功产物保持独立副本。
 
 JTAG、QSPI 和 UART 通过 provider 执行。持久写入使用 `--allow-destructive`，声明的外部副作用使用 `--allow-side-effects`。资源锁协调 Vivado、Vitis、板卡及串口。UART 支持字面或正则断言，并可等待当前命令回显后匹配响应。
@@ -60,7 +62,7 @@ PYTHONPATH=src python -m unittest discover -s tests -v
 python -m build
 ```
 
-CI 在 Windows 和 Linux 执行主机测试。本轮缓存复用、workspace 导入、UART、部署与 wheel 安装验证见 [2026-12-02 验证记录](docs/validation-2026-12-02.md)。此前交付记录见 [2026-11-24 验证记录](docs/validation-2026-11-24.md)。版本标签工作流构建 wheel 与源码包。
+CI 在 Windows 和 Linux 执行主机测试。FPGAFlow 0.3.1 定向发布阶段、workspace selector、缓存校验与 wheel 安装结果见 [2026-12-03 定向发布验证](docs/validation-2026-12-03-targeted-release.md)。此前缓存和安装验证见 [2026-12-02 验证记录](docs/validation-2026-12-02.md)。
 
 ## 许可
 

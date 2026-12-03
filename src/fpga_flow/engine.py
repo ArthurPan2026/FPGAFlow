@@ -1376,10 +1376,44 @@ class FlowEngine:
                     "target": selected_target, "deploy_stage": selected[0], "stages": results}
 
     def release(self, *, target: str | None = None, deploy: bool = False,
-                deploy_stage: str | None = None, allow_destructive: bool = False,
+                deploy_stage: str | None = None, stage_name: str | None = None,
+                allow_destructive: bool = False,
                 allow_side_effects: bool = False, force: bool = False,
                 wait_lock: bool = False) -> dict[str, Any]:
         with self._mutation_guard("release", wait_lock=wait_lock):
+            if stage_name is not None:
+                if deploy or deploy_stage is not None:
+                    raise FlowError(
+                        "FLOW-RELEASE-STAGE-DEPLOY",
+                        "--stage cannot be combined with --deploy or --deploy-stage",
+                    )
+                requested = self.profile.stages.get(stage_name)
+                if requested is None:
+                    raise FlowError("FLOW-STAGE-UNKNOWN", f"unknown release stage: {stage_name}")
+                if requested.kind != "build":
+                    raise FlowError(
+                        "FLOW-STAGE-KIND",
+                        f"release --stage requires kind=build, but {stage_name!r} is {requested.kind!r}",
+                    )
+                selected_target = self._target(target, requested)
+                order = topological_order(self.profile, [stage_name])
+                if any(self.profile.stages[name].kind == "deploy" for name in order):
+                    raise FlowError("FLOW-RELEASE-DEPLOY-BLOCKED", "stage refresh cannot include deploy stages")
+                self._check_side_effects([stage_name], allow_side_effects)
+                stages = self._execute_schedule(
+                    order, [stage_name], target=selected_target, force=True,
+                    allow_side_effects=allow_side_effects,
+                )
+                self._refresh_bundle(selected_target, required=False)
+                return {
+                    "status": "succeeded",
+                    "operation": "release",
+                    "project": self.profile.project_name,
+                    "target": selected_target,
+                    "deploy_requested": False,
+                    "release_stage": stage_name,
+                    "stages": stages,
+                }
             selected_target = self._target(target)
             if deploy_stage is not None and not deploy:
                 raise FlowError("FLOW-RELEASE-DEPLOY-OPTIN", "--deploy-stage 必须与显式的 --deploy 一起使用")

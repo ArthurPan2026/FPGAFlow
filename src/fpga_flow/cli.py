@@ -105,6 +105,7 @@ def build_parser() -> argparse.ArgumentParser:
     common(release)
     mutating(release)
     release.add_argument("--target", help="目标 profile 标识")
+    release.add_argument("--stage", help="只刷新指定 kind=build 阶段，依赖阶段必须已有有效缓存")
     release.add_argument("--deploy", action="store_true", help="同时运行与 --target 匹配的部署阶段")
     release.add_argument("--deploy-stage", help="存在多种传输方式时选择部署阶段")
     release.add_argument("--allow-destructive", action="store_true",
@@ -331,7 +332,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                                    wait_lock=args.wait_lock)
         elif args.action == "release":
             result = engine.release(target=args.target, deploy=args.deploy,
-                                    deploy_stage=args.deploy_stage,
+                                    deploy_stage=args.deploy_stage, stage_name=args.stage,
                                     allow_destructive=args.allow_destructive,
                                     allow_side_effects=args.allow_side_effects,
                                     force=args.force, wait_lock=args.wait_lock)

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 import fpga_flow.engine as engine_module
-from fpga_flow.cli import main
+from fpga_flow.cli import build_parser, main
 from fpga_flow.config import load_profile
 from fpga_flow.engine import FlowEngine, FlowError
 from fpga_flow.manifest import ManifestStore
@@ -193,6 +193,54 @@ class EngineIntegrationTests(unittest.TestCase):
         self.assertFalse((self.root / "out/jtag").exists())
         self.assertFalse((self.root / "out/runtime").exists())
 
+    def test_release_stage_refresh_forces_only_selected_stage(self) -> None:
+        stages = {
+            "sim": _count_stage("out/sim.txt", "out/sim.count"),
+            "package": _count_stage("out/package.txt", "out/package.count", needs=["sim"]),
+            "release": _count_stage("out/release.zip", "out/release.count", needs=["package"]),
+        }
+        engine = self._engine(stages)
+        engine.build("package", with_deps=True)
+
+        first = engine.release(stage_name="release")
+        self.assertEqual([item["stage"] for item in first["stages"]], ["release"])
+        self.assertEqual((self.root / "out/sim.count").read_text(), "1")
+        self.assertEqual((self.root / "out/package.count").read_text(), "1")
+        self.assertEqual((self.root / "out/release.count").read_text(), "1")
+
+        second = engine.release(stage_name="release")
+        self.assertEqual([item["stage"] for item in second["stages"]], ["release"])
+        self.assertEqual((self.root / "out/sim.count").read_text(), "1")
+        self.assertEqual((self.root / "out/package.count").read_text(), "1")
+        self.assertEqual((self.root / "out/release.count").read_text(), "2")
+
+    def test_release_stage_refresh_rejects_non_build_stage_and_deploy(self) -> None:
+        engine = self._engine({
+            "sim": {"kind": "test", "command": [sys.executable, "tools/fake_stage.py", "count", "out/sim", "out/sim.count"],
+                    "outputs": ["out/sim", "out/sim.count"]},
+            "release": _count_stage("out/release.zip"),
+        })
+        with self.assertRaises(FlowError) as caught:
+            engine.release(stage_name="sim")
+        self.assertEqual(caught.exception.code, "FLOW-STAGE-KIND")
+        with self.assertRaises(FlowError) as caught:
+            engine.release(stage_name="release", deploy=True)
+        self.assertEqual(caught.exception.code, "FLOW-RELEASE-STAGE-DEPLOY")
+
+    def test_release_stage_refresh_requires_cached_dependencies(self) -> None:
+        engine = self._engine({
+            "package": _count_stage("out/package.zip", "out/package.count"),
+            "release": _count_stage("out/release.zip", "out/release.count", needs=["package"]),
+        })
+        with self.assertRaises(FlowError) as caught:
+            engine.release(stage_name="release")
+        self.assertEqual(caught.exception.code, "FLOW-DEPENDENCY-STALE")
+        self.assertFalse((self.root / "out/release.zip").exists())
+
+    def test_release_parser_accepts_stage_selector(self) -> None:
+        args = build_parser().parse_args(["release", "--stage", "release"])
+        self.assertEqual(args.stage, "release")
+
     def test_runtime_evidence_is_not_reused_across_api_operations(self) -> None:
         stages = {
             "health": {"kind": "validate", "target": "zybo",
@@ -244,7 +292,7 @@ class EngineIntegrationTests(unittest.TestCase):
         first_run_id = first["stages"][0]["run_id"]
         first_run_dir = engine.store.run_path(first_run_id).parent
         self.assertEqual(json.loads((first_run_dir / "run.json").read_text(encoding="utf-8"))["run_id"], first_run_id)
-        self.assertEqual(engine.store.read_run_record(first_run_id)["fpga_flow_version"], "0.3.0")
+        self.assertEqual(engine.store.read_run_record(first_run_id)["fpga_flow_version"], "0.3.1")
         self.assertEqual(json.loads((first_run_dir / "command.json").read_text(encoding="utf-8"))["argv"][0], sys.executable)
         self.assertEqual((self.root / "out/counter.txt").read_text(encoding="utf-8"), "1")
         second = engine.build("hardware")

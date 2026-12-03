@@ -22,6 +22,8 @@ workspace 节点有 `flow` 和 `artifact_import` 两类。前者调用项目阶�
 
 ## 指纹、缓存与运行记录
 
+发布操作支持完整流程和单阶段刷新。指定 `release --stage release` 后，FPGAFlow 只重跑该发布阶段，并要求其前置阶段已有有效缓存。这样可在源码提交变化后更新发布包来源信息，同时沿用已验证的仿真和 IP catalog 产物。
+
 阶段指纹由输入哈希、依赖产物、argv、工具版本、provider 参数和目标身份组成。缓存命中前重新计算指纹并验证输出哈希。失败尝试与上一次成功产物分别记录。
 
 每次运行保存于 `build/fpga-flow/runs/<run-id>/`，包含 `run.json`、日志和 `work/`。仓库外索引保存阶段摘要与输入锁。`status`、`history`、`resume` 和 `watch` 提供状态、恢复建议与日志查询。
@@ -32,4 +34,4 @@ workspace 节点有 `flow` 和 `artifact_import` 两类。前者调用项目阶�
 
 `--allow-destructive` 授权破坏性部署，`--allow-side-effects` 授权清单声明的外部副作用。UART 的 `require_command_echo` 支持全阶段和单步骤设置，响应断言从当前命令回显之后开始匹配。
 
-核心使用 Python 标准库，串口支持由可选依赖 PySerial 提供。CI 覆盖 Linux 与 Windows，测试结果见[交付验证记录](validation-2026-11-24.md)。
+核心使用 Python 标准库，串口支持由可选依赖 PySerial 提供。CI 覆盖 Linux 与 Windows；当前版本的定向发布阶段和安装结果见[2026-12-03 验证记录](validation-2026-12-03-targeted-release.md)。
