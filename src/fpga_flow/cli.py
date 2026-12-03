@@ -391,6 +391,16 @@ def _state_dir(engine: FlowEngine) -> Path:
     return engine.profile.state_dir or (engine.profile.output_dir / "state")
 
 
+def _task_summary(record: dict[str, Any]) -> dict[str, Any]:
+    """Return compact task metadata; full source hashes remain in host state."""
+    result = dict(record)
+    source = result.get("source_identity")
+    if isinstance(source, dict):
+        result["source_identity"] = {key: source.get(key) for key in
+            ("kind", "git_root", "git_commit", "snapshot_sha256", "file_count") if key in source}
+    return result
+
+
 def _require_unified_config(config_path: str | Path) -> Path:
     path = Path(config_path).expanduser().resolve(strict=True)
     if path.name.casefold() != "fpga-project.toml":
@@ -492,9 +502,10 @@ def _pre_engine_action(args: argparse.Namespace) -> int | None:
             elif action == "task-start":
                 from .provenance import source_identity
                 from .task_journal import TaskJournal
-                result = TaskJournal(state_dir).create(args.goal, engine.profile.root,
+                record = TaskJournal(state_dir).create(args.goal, engine.profile.root,
                     project_id=engine.profile.project_id, mode=args.mode,
                     source_identity=source_identity(engine.profile), owner_agent=args.owner_agent)
+                result = _task_summary(record)
             elif action == "task-update":
                 from .task_journal import TaskJournal
                 updates: dict[str, Any] = {}

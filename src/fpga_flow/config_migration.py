@@ -126,6 +126,12 @@ def _workflow_from_source(source: Path) -> tuple[dict[str, Any], dict[str, Any],
         }
         preserved_tables = {key: raw[key] for key in ("board", "tools", "dependencies", "tests", "exports", "validation", "adapters")
                             if key in raw}
+        legacy_package = raw.get("ip_package")
+        if isinstance(legacy_package, dict):
+            preserved_tables["package"] = {
+                key: legacy_package[key] for key in ("component_xml", "version_file", "source_roots")
+                if key in legacy_package
+            }
         return workflow, project_meta, intake, preserved_tables
     if type(raw.get("schema_version")) is not int or raw["schema_version"] != 1:
         raise MigrationError("Legacy full-flow config must use schema_version=1")
@@ -211,7 +217,7 @@ def convert_legacy_config(source: str | Path, output_path: str | Path | None = N
             "vivado": "workflow.stages + intake.entrypoints",
             "vitis": "workflow.stages + intake.entrypoints",
             "tools": "outer tools + workflow.toolchains",
-            "ip_package": "workflow.bundle",
+            "ip_package": "package + workflow.bundle",
             "dependencies": "outer dependencies + workflow bundle locks",
             "tests": "outer tests/bench inventory + workflow.suites",
             "build": "build.output_dir + workflow.flow",

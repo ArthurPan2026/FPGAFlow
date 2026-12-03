@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 from types import MappingProxyType
 
-from fpga_flow.models import FlowConfig, StageConfig, ToolchainConfig
+from fpga_flow.fingerprint import hash_artifact
+from fpga_flow.models import BundleConfig, FlowConfig, StageConfig, ToolchainConfig
 from fpga_flow.providers.amd import QSPIProgramProvider, ZynqJTAGProvider
 
 
@@ -210,6 +212,67 @@ class AMDProviderTests(unittest.TestCase):
             result = QSPIProgramProvider().execute(stage, profile, run_dir, "board-a")
             self.assertFalse(result.succeeded)
             self.assertIn("编程成功标记", result.error)
+
+    def test_jtag_dependency_outputs_ignore_stale_bundle_and_record_hashes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._artifacts(root)
+            (root / "out/current").mkdir(parents=True)
+            (root / "out/current/bundle.json").write_text("{stale bundle", encoding="utf-8")
+            fake = root / "fake_xsct.py"
+            fake.write_text(
+                "print('PL_CONFIGURED')\n"
+                "print('PS_INITIALIZED')\n"
+                "print('APP_ELF_DOWNLOADED')\n"
+                "print('APP_RUNNING')\n",
+                encoding="utf-8",
+            )
+            stage = StageConfig(
+                "deploy_jtag", "deploy", ("hardware", "platform", "app"),
+                ("out/hardware/design.bit", "out/platform/ps-init.tcl", "out/app/application.elf"),
+                (), (), root, ("xsct",), MappingProxyType({}), 60,
+                target="board-a", destructive=True, runner="amd.zynq.jtag",
+                options=MappingProxyType({
+                    "bundle_scope": "dependency_outputs",
+                    "_dependency_artifact_sources": {
+                        "out/hardware/design.bit": {
+                            "producer": "hardware", "path": "out/hardware/design.bit",
+                            "sha256": hash_artifact(root, "out/hardware/design.bit"),
+                        },
+                        "out/platform/ps-init.tcl": {
+                            "producer": "platform", "path": "out/platform/ps-init.tcl",
+                            "sha256": hash_artifact(root, "out/platform/ps-init.tcl"),
+                        },
+                        "out/app/application.elf": {
+                            "producer": "app", "path": "out/app/application.elf",
+                            "sha256": hash_artifact(root, "out/app/application.elf"),
+                        },
+                    },
+                    "bitstream": "out/hardware/design.bit",
+                    "ps_init_script": "out/platform/ps-init.tcl",
+                    "elf": "out/app/application.elf",
+                    "hw_server_url": "tcp:localhost:3121",
+                    "ps_target_pattern": "PSU",
+                    "pl_target_pattern": "xc7z020*",
+                    "cpu_target_pattern": "CPU0",
+                    "ps_init_commands": ["ps7_init"],
+                }),
+            )
+            profile = replace(
+                self._profile(root, stage=stage, toolchains={
+                    "xsct": ToolchainConfig("xsct", (sys.executable, str(fake)), (), None),
+                }),
+                bundle=BundleConfig(3, root / "out/current", {}),
+            )
+            run_dir = root / "out/fpga-flow/runs/jtag-dependency-scope"
+            run_dir.mkdir(parents=True)
+            result = ZynqJTAGProvider().execute(stage, profile, run_dir, "board-a")
+            self.assertTrue(result.succeeded, result.stderr)
+            selection = json_read((run_dir / "bundle-selection.json").read_text(encoding="utf-8"))
+            self.assertEqual(selection["scope"], "dependency_outputs")
+            self.assertEqual(selection["artifacts"]["bitstream"]["path"], "out/hardware/design.bit")
+            self.assertEqual(len(selection["artifacts"]["bitstream"]["sha256"]), 64)
+            self.assertEqual(selection["artifacts"]["elf"]["path"], "out/app/application.elf")
 
     def test_jtag_provider_rejects_artifacts_not_owned_by_prerequisite_stages(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

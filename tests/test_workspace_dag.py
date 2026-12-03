@@ -146,6 +146,26 @@ needs = ["import"]
             return {"flow": {"status": "succeeded", "stages": []}}
         return WorkspaceDAG.from_file(manifest, flow_runner=fake_flow), pair
 
+    def test_workspace_loads_schema_v2_project_descriptor(self):
+        from fpga_flow.intake import project_manifest_template
+        project = self.root / "v2-project"
+        (project / "src").mkdir(parents=True)
+        descriptor = project_manifest_template({"project_root": str(project), "intake_id": "workspace-v2",
+                                                "summary": {"project_type": "directory"}},
+                                               project_id="workspace-v2")
+        (project / "fpga-project.toml").write_text(descriptor, encoding="utf-8")
+        manifest = self.root / "workspace-v2.toml"
+        manifest.write_text("\n".join([
+            "schema_version = 1", "", "[workspace]", 'id = "workspace-v2"',
+            'output_dir = "build/workspace"', "", "[projects.demo]",
+            'manifest = "v2-project/fpga-project.toml"', "", "[[nodes]]",
+            'name = "plan_demo"', 'kind = "flow"', 'project = "demo"',
+            'action = "build"', 'stage = "boot"', ""
+        ]), encoding="utf-8")
+        plan = WorkspaceDAG.from_file(manifest).plan()
+        self.assertEqual(plan["status"], "ready")
+        self.assertEqual(plan["nodes"][0]["project"], "demo")
+
     def test_plan_orders_cross_project_dependencies_without_running_commands(self):
         dag, _ = self._workspace()
         plan = dag.plan()

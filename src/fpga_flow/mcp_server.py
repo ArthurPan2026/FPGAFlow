@@ -18,6 +18,15 @@ def _state_dir(engine: FlowEngine) -> Path:
     return engine.profile.state_dir or (engine.profile.output_dir / "state")
 
 
+def _task_summary(record: dict[str, Any]) -> dict[str, Any]:
+    result = dict(record)
+    source = result.get("source_identity")
+    if isinstance(source, dict):
+        result["source_identity"] = {key: source.get(key) for key in
+            ("kind", "git_root", "git_commit", "snapshot_sha256", "file_count") if key in source}
+    return result
+
+
 def _load_engine(config_path: Path) -> FlowEngine:
     if not config_path.is_file():
         raise FileNotFoundError(f"Project config does not exist: {config_path}")
@@ -175,10 +184,10 @@ def create_server(config_path: str | Path):
         from .provenance import source_identity
         from .task_journal import TaskJournal
         engine = _load_engine(project_config)
-        result = TaskJournal(_state_dir(engine)).create(goal, engine.profile.root,
+        record = TaskJournal(_state_dir(engine)).create(goal, engine.profile.root,
             project_id=engine.profile.project_id, mode=mode,
             source_identity=source_identity(engine.profile), owner_agent=owner_agent)
-        return _json(result)
+        return _json(_task_summary(record))
 
     @server.tool()
     def update_task(task_id: str, status: str | None = None, next_action: str | None = None,

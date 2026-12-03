@@ -53,7 +53,33 @@ def _relative_artifact(value: Any, stage: StageConfig, profile: FlowConfig) -> t
     raw = PurePosixPath(pattern)
     if raw.is_absolute() or ".." in raw.parts or "\\" in pattern:
         raise AMDProviderError(f"产物路径超出项目目录：{pattern!r}")
-    if profile.bundle is not None:
+    if profile.bundle is not None and stage.options.get("bundle_scope") == "dependency_outputs":
+        sources = stage.options.get("_dependency_artifact_sources")
+        entry = sources.get(pattern) if isinstance(sources, Mapping) else None
+        if not isinstance(entry, Mapping):
+            raise AMDProviderError(f"Flow 未解析依赖产物：{pattern!r}")
+        producer = entry.get("producer")
+        if not isinstance(producer, str) or producer not in stage.needs:
+            raise AMDProviderError(f"JTAG 产物不是直接前置阶段的输出：{pattern!r}")
+        declared = any(fnmatch.fnmatchcase(pattern, output)
+                       for output in profile.stages[producer].outputs)
+        if not declared:
+            raise AMDProviderError(f"前置阶段 {producer!r} 没有声明产物 {pattern!r}")
+        source = entry.get("path")
+        expected = entry.get("sha256")
+        if not isinstance(source, str) or not isinstance(expected, str):
+            raise AMDProviderError(f"Flow 依赖产物记录不完整：{pattern!r}")
+        source_path = PurePosixPath(source)
+        if source_path.is_absolute() or ".." in source_path.parts or "\\" in source:
+            raise AMDProviderError(f"依赖产物路径超出项目目录：{source!r}")
+        try:
+            actual = hash_artifact(profile.root, source)
+        except (FingerprintError, OSError, ValueError) as exc:
+            raise AMDProviderError(f"依赖产物不安全或无法读取：{source}：{exc}") from exc
+        if actual != expected:
+            raise AMDProviderError(f"依赖产物哈希不匹配：{source}")
+        return profile.root / source, source
+    if profile.bundle is not None and stage.options.get("bundle_scope") != "dependency_outputs":
         if any(char in pattern for char in "*?[]"):
             raise AMDProviderError("bundle 部署产物必须使用确定的路径")
         try:
@@ -136,9 +162,30 @@ class ZynqJTAGProvider:
         missing = [name for name in required if name not in options]
         if missing:
             raise AMDProviderError(f"JTAG profile 缺少选项：{', '.join(missing)}")
-        bit, _ = _relative_artifact(options["bitstream"], stage, profile)
-        ps_init, _ = _relative_artifact(options["ps_init_script"], stage, profile)
-        elf, _ = _relative_artifact(options["elf"], stage, profile)
+        bit, bit_relative = _relative_artifact(options["bitstream"], stage, profile)
+        ps_init, ps_init_relative = _relative_artifact(options["ps_init_script"], stage, profile)
+        elf, elf_relative = _relative_artifact(options["elf"], stage, profile)
+        if options.get("bundle_scope") == "dependency_outputs":
+            selection_path = run_dir / "bundle-selection.json"
+            try:
+                selection = json.loads(selection_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                selection = {}
+            selection.update({
+                "scope": "dependency_outputs",
+                "stage": stage.name,
+                "target": target,
+                "artifacts": {
+                    name: {"path": relative, "sha256": hash_artifact(profile.root, relative)}
+                    for name, relative in (
+                        ("bitstream", bit_relative),
+                        ("ps_init_script", ps_init_relative),
+                        ("elf", elf_relative),
+                    )
+                },
+            })
+            selection_path.write_text(json.dumps(selection, ensure_ascii=False, indent=2) + "\n",
+                                      encoding="utf-8")
         init_commands = options["ps_init_commands"]
         if not isinstance(init_commands, (list, tuple)) or not all(isinstance(item, str) for item in init_commands):
             raise AMDProviderError("ps_init_commands 必须是过程名称数组")

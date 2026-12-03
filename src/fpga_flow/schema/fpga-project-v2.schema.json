@@ -166,6 +166,21 @@
     },
     "adapters": {
       "type": "object"
+    },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "component_xml": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "version_file": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "source_roots": {
+          "$ref": "#/$defs/pathList"
+        }
+      }
     }
   },
   "$defs": {

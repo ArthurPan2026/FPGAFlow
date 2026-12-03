@@ -58,9 +58,12 @@ command = ["python3", "-c", "print('RELEASE_PASS')"]
             self.assertEqual(manifest['workflow']['suites']['default'], ['sim'])
             self.assertEqual(manifest['tools']['vivado_version'], '2025.2.1')
             self.assertEqual(manifest['board']['id'], 'demo-zynq')
+            self.assertEqual(manifest['package']['component_xml'], 'ip/component.xml')
+            self.assertEqual(manifest['package']['version_file'], 'VERSION')
             preview = root / '.preview.toml'
             preview.write_text(proposal['manifest'], encoding='utf-8')
             profile = load_profile(preview)
+            self.assertEqual(profile.project_descriptor.package_version, '1.2.3')
             plan = FlowEngine(profile).plan(suite='default')
             self.assertEqual(profile.project_manifest_schema_version, 2)
             self.assertEqual(len(profile.project_descriptor.tests), 1)

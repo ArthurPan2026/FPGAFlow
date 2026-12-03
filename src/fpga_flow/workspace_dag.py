@@ -8,8 +8,7 @@ from pathlib import Path, PurePosixPath
 import xml.etree.ElementTree as ET
 from typing import Any, Callable, Mapping
 from .locking import ProjectRunLock, RunLockError
-from .config import load_profile
-from .project import ProjectDescriptor, ProjectError, load_project
+from .project import ProjectDescriptor, ProjectError, load_project, normalize_unified_manifest
 
 SCHEMA_VERSION = 1
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
@@ -177,9 +176,7 @@ def load_workspace(path: str | Path) -> WorkspaceConfig:
         try:
             raw_project = tomllib.loads(project_manifest.read_text(encoding="utf-8"))
             if raw_project.get("schema_version") == 2:
-                descriptor = load_profile(project_manifest).project_descriptor
-                if descriptor is None:
-                    raise WorkspaceError(f"schema-v2 project {name!r} has no project descriptor")
+                _, descriptor, _ = normalize_unified_manifest(project_manifest, raw_project)
             else:
                 descriptor = load_project(project_manifest)
         except (OSError, tomllib.TOMLDecodeError, ProjectError, ValueError) as exc:
@@ -457,12 +454,25 @@ class WorkspaceDAG:
             version = project.descriptor.project_version or project.descriptor.package_version
             if not isinstance(version, str) or not version:
                 raise WorkspaceError(f"schema-v2 project {project.name!r} has no release version")
-            engine = FlowEngine.from_file(project.manifest, providers=builtin_providers())
-            plan = plan_release(engine, version, target=raw.get("target"))
-            if plan.get("status") != "ready":
-                raise WorkspaceError(f"project {project.name!r} release plan is {plan.get('status')!r}: {plan.get('blockers')}")
-            outcome = execute_release_plan(engine, plan["plan_id"], allow_side_effects=allow_side_effects,
-                                           force=force)
+            project_local = project.descriptor.root / "fpga-flow.local.toml"
+            env_had_local = "FPGA_FLOW_LOCAL_CONFIG" in os.environ
+            previous_local = os.environ.get("FPGA_FLOW_LOCAL_CONFIG")
+            if project_local.is_file():
+                os.environ["FPGA_FLOW_LOCAL_CONFIG"] = str(project_local)
+            else:
+                os.environ.pop("FPGA_FLOW_LOCAL_CONFIG", None)
+            try:
+                engine = FlowEngine.from_file(project.manifest, providers=builtin_providers())
+                plan = plan_release(engine, version, target=raw.get("target"))
+                if plan.get("status") != "ready":
+                    raise WorkspaceError(f"project {project.name!r} release plan is {plan.get('status')!r}: {plan.get('blockers')}")
+                outcome = execute_release_plan(engine, plan["plan_id"], allow_side_effects=allow_side_effects,
+                                               force=force)
+            finally:
+                if env_had_local and previous_local is not None:
+                    os.environ["FPGA_FLOW_LOCAL_CONFIG"] = previous_local
+                else:
+                    os.environ.pop("FPGA_FLOW_LOCAL_CONFIG", None)
             if outcome.get("status") != "released":
                 raise WorkspaceError(f"project {project.name!r} stable release failed")
             return {"command": ["release-plan", "release-run", plan["plan_id"]],
@@ -487,6 +497,11 @@ class WorkspaceDAG:
         if raw.get("target") and action != "deploy": argv += ["--target", str(raw["target"])]
         if allow_side_effects and raw.get("side_effects"): argv.append("--allow-side-effects")
         env = os.environ.copy()
+        project_local = project.descriptor.root / "fpga-flow.local.toml"
+        if project_local.is_file():
+            env["FPGA_FLOW_LOCAL_CONFIG"] = str(project_local)
+        else:
+            env.pop("FPGA_FLOW_LOCAL_CONFIG", None)
         src = Path(__file__).resolve().parents[1]
         env["PYTHONPATH"] = str(src) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         logs = run_dir / "logs"

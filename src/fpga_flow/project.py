@@ -117,7 +117,7 @@ def normalize_unified_manifest(path: str | Path, outer: Mapping[str, Any]) -> tu
     manifest_path = Path(path).expanduser().resolve(strict=True)
     root = manifest_path.parent.resolve(strict=True)
     allowed_outer = {"schema_version", "project", "build", "intake", "workflow", "iteration", "release",
-                     "delivery", "board", "tools", "dependencies", "tests", "exports", "validation", "adapters"}
+                     "delivery", "board", "tools", "package", "dependencies", "tests", "exports", "validation", "adapters"}
     unknown_outer = sorted(set(outer) - allowed_outer)
     if unknown_outer:
         raise ProjectError("schema-v2 manifest contains unsupported keys: " + ", ".join(unknown_outer))
@@ -161,6 +161,21 @@ def normalize_unified_manifest(path: str | Path, outer: Mapping[str, Any]) -> tu
 
     tools = _table(outer.get("tools", {}), "tools")
     tool_versions = {str(key): _string(value, f"tools.{key}") for key, value in tools.items()}
+    package = _table(outer.get("package", {}), "package", {"component_xml", "version_file", "source_roots"})
+    package_component_xml = package.get("component_xml")
+    if package_component_xml is not None:
+        package_component_xml = _relative(root, package_component_xml, "package.component_xml", must_exist=False)
+    package_version_file = package.get("version_file")
+    package_version = None
+    if package_version_file is not None:
+        package_version_file = _relative(root, package_version_file, "package.version_file")
+        try:
+            package_version = _string((root / package_version_file).read_text(encoding="utf-8").strip(),
+                                      "package.version_file contents")
+        except OSError as exc:
+            raise ProjectError(f"Cannot read package.version_file {package_version_file}: {exc}") from exc
+    package_source_roots = tuple(_relative(root, item, "package.source_roots[]")
+        for item in _strings(package.get("source_roots", []), "package.source_roots"))
     toolchains = normalized.setdefault("toolchains", {})
     for name_key, version in tool_versions.items():
         if name_key in toolchains and isinstance(toolchains[name_key], dict):
@@ -229,8 +244,9 @@ def normalize_unified_manifest(path: str | Path, outer: Mapping[str, Any]) -> tu
             for key, val in toolchains.items() if isinstance(val, dict) and val.get("expected_version")}},
         vivado_project=vivado_project, ip_components=(), ip_metadata=(),
         vitis_app_config=vitis_app_config, software_source_roots=software_roots,
-        package_component_xml=None, package_version_file=None, package_version=None,
-        package_source_roots=package_roots, tests=test_entries, test_source_roots=test_roots,
+        package_component_xml=package_component_xml, package_version_file=package_version_file,
+        package_version=package_version or project_version,
+        package_source_roots=package_source_roots or package_roots, tests=test_entries, test_source_roots=test_roots,
         suite_stages={str(k): str(v) for k, v in suite_stages.items()}, dependencies=dependencies,
         export_dir=None, export_artifacts=(), validation=dict(validation), adapters=adapters,
         workflow=normalized, intake=dict(intake), iteration=dict(_table(outer.get("iteration", {}), "iteration")),

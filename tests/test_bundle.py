@@ -72,6 +72,40 @@ class BundleTests(unittest.TestCase):
         self.assertNotEqual(self._bundle()["bundle_id"], old["bundle_id"])
         self.assertEqual((self.root / "out/current/bitstream.bit").read_text(), "new hardware")
 
+    def test_jtag_dependency_outputs_deploy_with_stale_boot_without_refreshing_bundle(self) -> None:
+        self.engine.build("image", with_deps=True)
+        original_bundle = self._bundle()
+        (self.root / "src/boot").write_text("changed boot source", encoding="utf-8")
+        with self.config.open("a", encoding="utf-8") as stream:
+            stream.write("\n".join([
+                "",
+                "[stages.deploy_jtag]",
+                'kind = "deploy"',
+                'runner = "amd.zynq.jtag"',
+                'target = "board"',
+                'needs = ["logic", "runtime", "software"]',
+                'options = {bundle_scope = "dependency_outputs", bitstream = "out/build/hardware.bit", ps_init_script = "out/build/fsbl.elf", elf = "out/build/app.elf"}',
+            ]) + "\n")
+
+        class FakeJTAG:
+            def execute(self, stage, profile, run_dir, target):
+                return CommandResult(("fake-xsct",), profile.root, "start", "end", 0, 0,
+                                     False, "PL_CONFIGURED\nPS_INITIALIZED\nAPP_ELF_DOWNLOADED\nAPP_RUNNING\n", "")
+
+        engine = FlowEngine(load_profile(self.config), providers={"amd.zynq.jtag": FakeJTAG()})
+        with self.assertRaises(FlowError) as caught:
+            engine._refresh_bundle("board", required=True)
+        self.assertEqual(caught.exception.code, "FLOW-BUNDLE-STALE")
+
+        result = engine.deploy("board", stage_name="deploy_jtag")
+        self.assertEqual(result["status"], "succeeded")
+        self.assertEqual(self._bundle()["bundle_id"], original_bundle["bundle_id"])
+        record = result["stages"][0]
+        selection = json.loads((engine.store.run_path(record["run_id"]).parent / "bundle-selection.json").read_text())
+        self.assertEqual(selection["scope"], "dependency_outputs")
+        self.assertEqual(set(selection["dependency_fingerprints"]), {"logic", "runtime", "software"})
+        self.assertFalse(self._bundle()["verification"]["jtag_deployed"])
+
     def test_verification_is_not_inherited_by_a_different_bundle(self) -> None:
         self.engine.build("image", with_deps=True)
         bundle = self._bundle()

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from dataclasses import replace
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -36,7 +37,7 @@ from .models import FlowConfig, StageConfig
 from .project import inventory_data, inventory_toml, project_context
 from .runner import CommandResult, run_command
 from .toolchains import ToolchainResult, discover_toolchain_executable, probe_toolchain
-from .workspace import output_paths, run_workspace
+from .workspace import logical_path, output_paths, run_workspace
 from .export import export_bundle
 
 
@@ -1000,12 +1001,25 @@ class FlowEngine:
 
             with self._stage_target_lock(stage, selected_target, run_id):
                 if stage.kind == "deploy" and self.profile.bundle is not None:
-                    bundle = self._refresh_bundle(selected_target, required=True)
-                    if bundle is None:
-                        raise FlowError("FLOW-BUNDLE-STALE", "部署前没有当前 bundle")
-                    _write_json(run_dir / "bundle-selection.json", {
-                        "bundle_id": bundle["bundle_id"], "artifacts": bundle["artifacts"]})
-                command_result, command_preview = self._dispatch(stage, run_dir, selected_target, dependencies, versions)
+                    if stage.options.get("bundle_scope") == "dependency_outputs":
+                        dispatch_stage = self._resolve_dependency_artifacts(stage, selected_target)
+                        _write_json(run_dir / "bundle-selection.json", {
+                            "scope": "dependency_outputs",
+                            "stage": stage.name,
+                            "target": selected_target,
+                            "dependency_fingerprints": dependencies,
+                        })
+                    else:
+                        dispatch_stage = stage
+                        bundle = self._refresh_bundle(selected_target, required=True)
+                        if bundle is None:
+                            raise FlowError("FLOW-BUNDLE-STALE", "部署前没有当前 bundle")
+                        _write_json(run_dir / "bundle-selection.json", {
+                            "bundle_id": bundle["bundle_id"], "artifacts": bundle["artifacts"]})
+                        dispatch_stage = stage
+                else:
+                    dispatch_stage = stage
+                command_result, command_preview = self._dispatch(dispatch_stage, run_dir, selected_target, dependencies, versions)
             output_text = command_result.stdout + "\n" + command_result.stderr
             if not command_result.succeeded:
                 raise FlowError(
@@ -1086,6 +1100,49 @@ class FlowEngine:
             raise FlowError("FLOW-DEPENDENCY-STALE", f"必需阶段 {stage_name!r} 已过期：{reason}")
         return record
 
+    def _resolve_dependency_artifacts(self, stage: StageConfig, target: str | None) -> StageConfig:
+        """Bind selected bundle artifacts directly to current prerequisite run outputs."""
+        bundle = self.profile.bundle
+        if bundle is None:
+            raise FlowError("FLOW-BUNDLE-DEPENDENCY", "dependency_outputs 需要声明 bundle 产物")
+        try:
+            owners = artifact_producers(self.profile)
+        except BundleError as exc:
+            raise FlowError("FLOW-BUNDLE-DEPENDENCY", str(exc)) from exc
+        resolved: dict[str, dict[str, str]] = {}
+        for option_name in ("bitstream", "ps_init_script", "elf"):
+            configured = stage.options.get(option_name)
+            if not isinstance(configured, str) or not configured:
+                raise FlowError("FLOW-BUNDLE-DEPENDENCY", f"JTAG 产物选项 {option_name!r} 未配置")
+            keys = [name for name, path in bundle.artifacts.items() if path == configured]
+            if len(keys) != 1:
+                raise FlowError("FLOW-BUNDLE-DEPENDENCY",
+                                f"JTAG 产物必须唯一对应 bundle 声明路径：{configured!r}")
+            key = keys[0]
+            producer = owners.get(key)
+            if producer is None or producer not in stage.needs:
+                raise FlowError("FLOW-BUNDLE-DEPENDENCY",
+                                f"JTAG 阶段必须直接依赖 {key!r} 的当前产物阶段")
+            record = self._require_cached(producer, target)
+            source = logical_path(record, configured)
+            outputs = record.get("outputs", {})
+            expected = outputs.get(source) if isinstance(outputs, Mapping) else None
+            if not isinstance(expected, str):
+                raise FlowError("FLOW-BUNDLE-DEPENDENCY",
+                                f"当前阶段 {producer!r} 没有记录产物 {source!r}")
+            try:
+                actual = hash_artifact(self.profile.root, source)
+            except (FingerprintError, OSError, ValueError) as exc:
+                raise FlowError("FLOW-BUNDLE-DEPENDENCY",
+                                f"当前阶段产物无法核验：{source}: {exc}") from exc
+            if actual != expected:
+                raise FlowError("FLOW-BUNDLE-DEPENDENCY",
+                                f"当前阶段产物哈希已变化：{source}")
+            resolved[configured] = {"producer": producer, "path": source, "sha256": expected}
+        options = dict(stage.options)
+        options["_dependency_artifact_sources"] = resolved
+        return replace(stage, options=options)
+
     def _refresh_bundle(self, target: str | None, *, required: bool) -> dict[str, Any] | None:
         """Publish only when every producer and its full dependency chain are current."""
         if self.profile.bundle is None:
@@ -1120,6 +1177,8 @@ class FlowEngine:
                 continue
             runner = _runner_name(stage)
             if runner not in {"amd.qspi.program", "amd.zynq.jtag"}:
+                continue
+            if stage.options.get("bundle_scope") == "dependency_outputs":
                 continue
             run_id = str(record.get("run_id", ""))
             try:
