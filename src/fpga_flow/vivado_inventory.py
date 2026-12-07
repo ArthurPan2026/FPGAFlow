@@ -107,7 +107,8 @@ def inspect_vivado_project(engine: FlowEngine, xpr: str | Path, *, used_in: str 
         temporary_root = Path(temporary)
         script = temporary_root / "inventory.tcl"
         script.write_text(_TCL, encoding="utf-8", newline="\n")
-        command = [executable, "-mode", "batch", "-nolog", "-nojournal",
+        command = [executable, *(tool.command[1:] if tool else ()),
+                   "-mode", "batch", "-nolog", "-nojournal",
                    "-notrace", "-source", str(script), "-tclargs", str(project_file), used_in]
         process = run_command(command, cwd=temporary_root, timeout_seconds=timeout_seconds,
                               log_dir=diagnostic_dir / "query")

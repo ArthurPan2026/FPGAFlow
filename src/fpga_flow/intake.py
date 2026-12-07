@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import posixpath
 from pathlib import Path, PurePosixPath
 import re
 import stat
@@ -219,7 +220,7 @@ def inspect_project(path: str | Path) -> dict[str, Any]:
             value = value.replace(token, prefix)
         if "$" in value:
             return {"path": raw, "status": "unresolved", "reason": "unknown_project_variable"}
-        resolved = PurePosixPath(os.path.normpath(value)).as_posix()
+        resolved = PurePosixPath(posixpath.normpath(value)).as_posix()
         if resolved == ".." or resolved.startswith("../") or resolved.startswith("/"):
             return {"path": raw, "status": "external", "reason": "path_escapes_project"}
         if resolved in sizes:

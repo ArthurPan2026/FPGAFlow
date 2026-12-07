@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import hashlib
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -23,7 +24,7 @@ class VivadoInventoryTests(unittest.TestCase):
             source.write_text('module top; endmodule\n', encoding='utf-8')
             outside = Path(temporary) / 'outside.xdc'
             outside.write_text('set_property PACKAGE_PIN A1 [get_ports clk]\n', encoding='utf-8')
-            fake = Path(temporary) / 'vivado'
+            fake = Path(temporary) / 'fake_vivado.py'
             source64 = base64.b64encode(str(source).encode()).decode()
             outside64 = base64.b64encode(str(outside).encode()).decode()
             fake.write_text(f'''#!/usr/bin/env python3
@@ -43,7 +44,8 @@ print('FPGA_FLOW_INVENTORY_COMPLETE')
             fake.chmod(0o755)
             profile = SimpleNamespace(root=root, output_dir=root / 'build',
                 state_dir=Path(temporary) / 'state', toolchain_roots=(),
-                toolchains={'vivado': ToolchainConfig('vivado', (str(fake),), ('-version',), '2025.2.1')})
+                toolchains={'vivado': ToolchainConfig(
+                    'vivado', (sys.executable, str(fake)), ('-version',), '2025.2.1')})
             report = inspect_vivado_project(SimpleNamespace(profile=profile), 'Vivado/demo.xpr')
             self.assertEqual(report['status'], 'succeeded')
             self.assertTrue(report['project_opened_read_only'])
