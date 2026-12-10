@@ -1,36 +1,46 @@
 ---
 name: fpga-flow
-description: 使用 fpga-flow 在 AMD Vivado/Vitis 工程中执行可重复的构建、验证、部署，或在智能体会话中断后恢复工作。
+version: 1.1.0
+description: 使用 FPGAFlow 1.1 完成 AMD FPGA 工程的项目盘点、快速迭代、检查点回滚、稳定发布与任务交接。
 ---
 
-# FPGAFlow Agent 操作指南
+# FPGAFlow 1.1.0 Agent 技能指南
 
-对已配置的工程，使用消费项目自己的 `fpga-project.toml` 和 FPGAFlow CLI。项目路径、板卡规则和命令由消费项目维护。
+当工程由 `fpga-project.toml` 管理或接入新 FPGA 工程时，使用本技能配合 FPGAFlow 完成证据采集、计划生成、执行与交付记录。
 
-## 恢复上下文
+## 首次接入或陌生工程
 
-1. 先运行 `fpga-flow resume --project fpga-project.toml --json`。
-2. 如果有活动 run，按返回的命令运行 `watch`；如果有失败 run，先查看日志尾部。
-3. 按 resume 返回的下一步命令继续。resume 只给建议，不会执行命令。
-4. 需要重新核对环境时，按目标阶段运行 `doctor --stage <name>` 或 `doctor --suite <name>`。
+1. 执行 `fpga-flow inspect <directory-or-zip> --make-manifest` 进行只读盘点。
+2. 审阅盘点报告中的工程根目录、Git 根目录、工具版本、XPR/Tcl/IP/HLS/SDK/Vitis/XSA/HDF 产物及缺失引用。
+3. 若存在旧版 `fpga-flow.toml` 或 schema-v1 清单，先运行 `fpga-flow migrate-config --source <old-config>` 并检查转换差异。
+4. 生成保留原目录结构的 schema-v2 `fpga-project.toml`，显式声明阶段命令、输入输出、工具链、测试套件、迭代路径规则与发布门禁。
+5. 运行 `manifest-preview` 展示 diff，确认后执行 `manifest-apply`，再运行 `doctor` 与 `plan`。
 
-manifest 和不可变 run 记录保存实际状态，恢复时以对应记录中的产物与命令为依据。
+## 快速迭代（默认流程）
 
-## 构建与验证
+1. 通过 `task-start` 创建或恢复任务记录，持续维护决策与下一步动作。
+2. 修改源码或配置前，调用 `begin_checkpoint`（MCP）或 `checkpoint-begin`（CLI）声明待修改的项目相对路径。
+3. 基于变更路径生成 `fast-plan`，查看每个阶段的执行、缓存复用或跳过原因；若功能改动缺少快速门禁，补充对应的定向测试。
+4. 仅在计划处于 `ready` 状态时执行 `fast-run`，记录 run ID 与实测结果，并调用 `checkpoint-complete` 标记状态；若出现回归可按检查点回滚。
+5. 快速迭代通过与稳定发布通过分立记录，全量实现、时序签核、板测与可选回归按目标或项目策略触发。
 
-- 使用 `plan` 检查缓存、依赖、工具链、输出和所需授权。plan 是只读命令。
-- 使用 `build --stage <name>` 执行一个阶段。只有明确需要运行前置阶段时才加 `--with-deps`。
-- Profile 默认串行。Profile 提高并行上限时，先声明共享 Vivado/Vitis、目标板和输出资源的锁。
-- UART 期望文本使用 `expect_text`；需要正则时使用 `expect`。通信超时会停止后续步骤。只有 profile 明确允许时，断言失败才继续采集诊断。
-- 分项汇报主机、RTL、UART、QSPI 读回和画面检查的实际结果。
+## 稳定发布
 
-## 板卡与副作用
+1. 运行 `release-plan --version <version>`，核对源码身份、必选与可选门禁、目标板、工具版本、缓存决策与交付产物。
+2. 若启用严格模式，由用户在交互式终端运行 `approve-plan` 获取一次性审批 ID，并在 `release-run` 中传入。
+3. 执行 `release-run --plan-id <id>`，核对门禁结果、`delivery.json`、校验和、本地交付包与补丁。
 
-- 部署前查看目标和产物状态。目标有多种部署方式时，明确选择 `--stage`。
-- 只有得到用户授权后才运行 `deploy`。配置了外部副作用的阶段还需要 `--allow-side-effects`；破坏性部署需要 `--allow-destructive`。
-- 设备占用时，读取锁持有者和诊断日志，确定本任务对应的资源。
-- 画面验收引用采集或人工观察结果，UART 和仿真结果归入各自的测试项。
+## MCP 与 AMD 工具
 
-## 运行报告
+- 优先使用绑定工程的 `fpga-flow mcp` stdio 服务，覆盖盘点、清单预览与应用、`doctor`、计划与执行、状态历史、检查点、任务交接、AMD 文档检索、只读 Vivado 诊断及 `vivado-project-files` 编译顺序查询。
+- Windows 客户端可通过 SSH 隧道启动 Linux 构建主机上的 `fpga-flow mcp`。
 
-自动续作时优先使用 JSON 输出。默认结果包含项目、target、run_id、阶段状态、缓存原因和输入/输出/证据数量，需要核对具体哈希时加 `--details`。完整记录保存在 run 目录，长任务进度使用 `watch` 查询。
+## AMD 软件与 JTAG 工具
+
+- Zynq JTAG 部署需声明 `xsdb` 工具链并使用 `amd.zynq.jtag` 执行器。
+- Vitis 平台与域管理通过 `vitis -s <script.py>` 在 Vitis 环境中调用项目自有脚本。
+- 应用构建优先使用平台导出的 CMake 工具链与 Ninja 进行增量编译；QSPI 烧录使用 `program_flash` 执行器。
+
+## 上下文恢复
+
+会话压缩或任务交接后，调用 `export_handoff`（或 CLI `handoff`）读取摘要、项目状态、运行历史、当前计划与检查点列表，并复核当前源码哈希后再继续执行。
