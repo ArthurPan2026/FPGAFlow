@@ -527,38 +527,127 @@ class FlowEngine:
                                                   config.expected_version)
         return resolved or command, args
 
+    def _toolchain_probe_identity(
+        self, name: str, config: Any, probe_command: str, probe_args: Sequence[str]
+    ) -> str:
+        def executable_signature(command: str) -> dict[str, Any]:
+            resolved = discover_toolchain_executable(
+                name, command, self.profile.toolchain_roots, config.expected_version
+            ) or command
+            executable = Path(resolved).expanduser().resolve(strict=False)
+            try:
+                stat = executable.stat() if executable.is_file() else None
+            except OSError:
+                stat = None
+            return {
+                "path": str(executable),
+                "stat": [stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns] if stat else None,
+            }
+
+        # Include both the version-probe executable and the executable that
+        # performs the actual stage. Some providers probe Vitis for a sibling
+        # tool such as program_flash.
+        return sha256_json({
+            "schema_version": 1,
+            "name": name,
+            "probe_executable": executable_signature(probe_command),
+            "probe_args": list(probe_args),
+            "stage_executable": executable_signature(config.command[0]),
+            "stage_args": list(config.command[1:]),
+            "expected_version": config.expected_version,
+            "failure_markers": list(config.failure_markers),
+            "toolchain_roots": [str(Path(root).expanduser().resolve(strict=False))
+                                 for root in self.profile.toolchain_roots],
+        })
+
+    def _toolchain_probe_cache_path(self, identity: str) -> Path:
+        return self.store._safe_state_path("toolchain-probes", f"{identity}.json")
+
+    def _read_toolchain_probe_cache(
+        self, identity: str
+    ) -> tuple[ToolchainResult, str, str] | None:
+        path = self._toolchain_probe_cache_path(identity)
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            return None
+        if (not isinstance(record, Mapping) or
+            record.get("schema_version") != 1 or record.get("identity") != identity):
+            return None
+        probe_data = record.get("probe")
+        if not isinstance(probe_data, Mapping):
+            return None
+        try:
+            probe = ToolchainResult(**dict(probe_data))
+        except TypeError:
+            return None
+        producer_run = record.get("producer_run_id")
+        cached_at = record.get("cached_at_utc")
+        if (not probe.ok or probe.expected_version is None or
+                not isinstance(producer_run, str) or not isinstance(cached_at, str)):
+            return None
+        return probe, producer_run, cached_at
+
+    def _write_toolchain_probe_cache(
+        self, identity: str, probe: ToolchainResult, producer_run_id: str
+    ) -> None:
+        if not probe.ok or probe.expected_version is None:
+            return
+        path = self._toolchain_probe_cache_path(identity)
+        record = {
+            "schema_version": 1,
+            "identity": identity,
+            "cached_at_utc": utc_now(),
+            "producer_run_id": producer_run_id,
+            "probe": {
+                "name": probe.name,
+                "configured_command": probe.configured_command,
+                "resolved_command": probe.resolved_command,
+                "expected_version": probe.expected_version,
+                "reported_version": probe.reported_version,
+                "status": probe.status,
+                "detail": probe.detail,
+            },
+        }
+        _write_text_atomic(path, json.dumps(record, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
+
     def _probe_stage_toolchains(self, stage: StageConfig, run_dir: Path) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
         versions: dict[str, str] = {}
         details: dict[str, dict[str, Any]] = {}
         for name in stage.toolchains:
             config = self.profile.toolchains[name]
             command, version_args = self._toolchain_command(name)
-            resolved = shutil.which(command) or command
-            executable = Path(resolved).resolve(strict=False)
-            stat = executable.stat() if executable.is_file() else None
-            identity = sha256_json({"name": name, "path": str(executable),
-                "stat": [stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns] if stat else None,
-                "args": version_args, "expected": config.expected_version,
-                "failure_markers": config.failure_markers})
-            # Reuse a probe only within this guarded CLI operation. Each new
-            # invocation probes afresh; changed executables invalidate reuse.
+            identity = self._toolchain_probe_identity(name, config, command, version_args)
+            cache_source = "fresh"
             with self._session_lock:
                 cached = self._session_tool_probes.get(identity)
-                if cached is None:
-                    probe = probe_toolchain(name, command, version_args, config.expected_version,
-                        cwd=run_dir if self.profile.project_descriptor else self.profile.root,
-                        log_dir=run_dir / "toolchains" / name, failure_markers=config.failure_markers,
-                        search_roots=self.profile.toolchain_roots)
-                    if probe.ok:
-                        self._session_tool_probes[identity] = (probe, run_dir.name)
-                else:
+                if cached is not None:
                     probe, producer_run = cached
+                    cache_source = "current-operation"
                     _write_json(run_dir / "toolchains" / name / "probe-reference.json",
-                        {"run_id": producer_run, "identity": identity, "scope": "current-operation"})
+                        {"run_id": producer_run, "identity": identity, "scope": cache_source})
+                else:
+                    persistent = self._read_toolchain_probe_cache(identity)
+                    if persistent is not None:
+                        probe, producer_run, cached_at = persistent
+                        self._session_tool_probes[identity] = (probe, producer_run)
+                        cache_source = "persistent"
+                        _write_json(run_dir / "toolchains" / name / "probe-reference.json",
+                            {"run_id": producer_run, "identity": identity,
+                             "scope": cache_source, "cached_at_utc": cached_at})
+                    else:
+                        probe = probe_toolchain(name, command, version_args, config.expected_version,
+                            cwd=run_dir if self.profile.project_descriptor else self.profile.root,
+                            log_dir=run_dir / "toolchains" / name, failure_markers=config.failure_markers,
+                            search_roots=self.profile.toolchain_roots)
+                        if probe.ok:
+                            self._session_tool_probes[identity] = (probe, run_dir.name)
+                            self._write_toolchain_probe_cache(identity, probe, run_dir.name)
             detail = {"name": probe.name, "configured_command": probe.configured_command,
                       "resolved_command": probe.resolved_command, "expected_version": probe.expected_version,
                       "reported_version": probe.reported_version, "status": probe.status,
-                      "detail": probe.detail, "unlocked": config.expected_version is None}
+                      "detail": probe.detail, "unlocked": config.expected_version is None,
+                      "probe_cache": cache_source}
             details[name] = detail
             if not probe.ok:
                 raise FlowError("FLOW-TOOLCHAIN", f"工具链 {name!r}：{probe.detail}")
@@ -587,11 +676,15 @@ class FlowEngine:
                 failure_markers=config.failure_markers,
                 search_roots=self.profile.toolchain_roots,
             )
+            if probe.ok:
+                identity = self._toolchain_probe_identity(name, config, command, version_args)
+                self._write_toolchain_probe_cache(identity, probe, run_dir.name)
             details[name] = {
                 "name": probe.name, "configured_command": probe.configured_command,
                 "resolved_command": probe.resolved_command, "expected_version": probe.expected_version,
                 "reported_version": probe.reported_version, "status": probe.status,
                 "detail": probe.detail, "unlocked": config.expected_version is None,
+                "probe_cache": "refreshed" if probe.ok else "miss",
             }
             if probe.ok:
                 versions[name] = _tool_version_value(probe)
@@ -637,6 +730,53 @@ class FlowEngine:
                 return None, f"依赖阶段 {name!r} 的产物哈希格式无效"
             hashes[name] = {"fingerprint": record.get("fingerprint"), "outputs": dict(outputs)}
         return hashes, None
+
+    def _dependency_hashes_from_records(
+        self,
+        stage: StageConfig,
+        records: Mapping[str, Mapping[str, Any]],
+    ) -> tuple[dict[str, Any] | None, str | None]:
+        """Build dependency fingerprints from records validated in this operation.
+
+        A deploy schedule validates every skipped prerequisite before starting
+        its destructive stage. Re-validating the same immutable run records
+        only re-hashes identical implementation reports. Selected deployment
+        files are still re-hashed immediately before dispatch, and the full
+        dependency chain is checked after dispatch.
+        """
+        hashes: dict[str, Any] = {}
+        for name in stage.needs:
+            record = records.get(name)
+            if not isinstance(record, Mapping):
+                return None, f"缺少已验证的依赖阶段记录：{name!r}"
+            outputs = record.get("outputs", {})
+            if not isinstance(outputs, Mapping):
+                return None, f"依赖阶段 {name!r} 的产物哈希格式无效"
+            hashes[name] = {"fingerprint": record.get("fingerprint"), "outputs": dict(outputs)}
+        return hashes, None
+
+    def _dependency_records_from_memo(
+        self,
+        stage: StageConfig,
+        memo: Mapping[tuple[str, str | None], tuple[bool, str, Mapping[str, Any] | None]],
+        target: str | None,
+    ) -> tuple[dict[str, Mapping[str, Any]] | None, str | None]:
+        """Return the exact successful records selected by `_dependency_hashes`."""
+        records: dict[str, Mapping[str, Any]] = {}
+        for name in stage.needs:
+            dependency = self.profile.stages[name]
+            expected_target = dependency.target or target
+            entry = memo.get((name, expected_target))
+            if entry is None:
+                matches = [item for (cached_name, _), item in memo.items() if cached_name == name]
+                entry = matches[-1] if len(matches) == 1 else None
+            if entry is None:
+                return None, f"没有找到已验证的依赖阶段记录：{name!r}"
+            valid, reason, record = entry
+            if not valid or not isinstance(record, Mapping):
+                return None, f"依赖阶段 {name!r} 已过期：{reason}"
+            records[name] = record
+        return records, None
 
     def _cache_state(
         self,
@@ -746,6 +886,20 @@ class FlowEngine:
         if runner not in self.providers:
             raise FlowError("FLOW-PROVIDER-UNSUPPORTED",
                             f"阶段 {stage.name!r} 的 runner={runner!r} 不可用；不会回退到 shell 执行")
+
+    def _validate_runner_toolchains(self, stage: StageConfig) -> None:
+        if _runner_name(stage) != "amd.zynq.jtag":
+            return
+        if "xsct" in stage.toolchains:
+            raise FlowError(
+                "FLOW-JTAG-XSCT-REMOVED",
+                f"阶段 {stage.name!r} 仍声明 XSCT；请将 toolchains 改为 ['xsdb'] 并配置 [toolchains.xsdb]",
+            )
+        if "xsdb" not in stage.toolchains or "xsdb" not in self.profile.toolchains:
+            raise FlowError(
+                "FLOW-JTAG-XSDB-REQUIRED",
+                f"阶段 {stage.name!r} 必须声明并配置 XSDB 工具链",
+            )
 
     def _dispatch(self, stage: StageConfig, run_dir: Path, target: str | None,
                   dependencies: Mapping[str, Any], versions: Mapping[str, str]) -> tuple[CommandResult, tuple[str, ...]]:
@@ -918,15 +1072,35 @@ class FlowEngine:
                       "error_code": record.get("error_code")})
         return record
 
-    def _execute_stage(self, stage: StageConfig, *, target: str | None = None,
-                       force: bool = False, allow_side_effects: bool = False) -> dict[str, Any]:
+    def _execute_stage(
+        self,
+        stage: StageConfig,
+        *,
+        target: str | None = None,
+        force: bool = False,
+        allow_side_effects: bool = False,
+        prevalidated_dependencies: Mapping[str, Mapping[str, Any]] | None = None,
+    ) -> dict[str, Any]:
         self._check_side_effects((stage.name,), allow_side_effects)
         self._check_runner(stage)
+        self._validate_runner_toolchains(stage)
         selected_target = self._target(target, stage)
         if stage.kind == "deploy" and target is None:
             raise FlowError("FLOW-TARGET-REQUIRED", f"部署阶段 {stage.name!r} 必须显式指定 --target")
-        self._require_dependencies(stage, selected_target)
         pre_manifest = self.store.load()
+        if prevalidated_dependencies is None:
+            # Non-deploy scheduling can execute prerequisite stages in this
+            # operation. Preserve its established before/after validation
+            # path; only a deploy with already-cached prerequisites receives
+            # the operation-local snapshot from `_execute_schedule`.
+            self._require_dependencies(stage, selected_target)
+            dependencies: dict[str, Any] = {}
+            dependency_records: dict[str, Mapping[str, Any]] = {}
+        else:
+            dependency_records = dict(prevalidated_dependencies)
+            dependencies, dependency_error = self._dependency_hashes_from_records(stage, dependency_records)
+            if dependencies is None:
+                raise FlowError("FLOW-DEPENDENCY-STALE", dependency_error or "依赖阶段记录无效")
         previous_stage_record = self.store.successful_stage_record(pre_manifest, stage.name) or {}
         run_id = _new_run_id()
         if self._active_run_lock is not None:
@@ -935,7 +1109,6 @@ class FlowEngine:
         run_dir = self.store.run_path(run_id).parent
         started = utc_now()
         inputs: dict[str, str] = {}
-        dependencies: dict[str, Any] = {}
         versions: dict[str, str] = {}
         details: dict[str, dict[str, Any]] = {}
         fingerprint: str | None = None
@@ -955,12 +1128,19 @@ class FlowEngine:
         try:
             inputs = _stage_input_hashes(self.profile, stage)
             versions, details = self._probe_stage_toolchains(stage, run_dir)
-            manifest = self.store.load()
-            dependencies, dependency_error = self._dependency_hashes(
-                stage, manifest, {}, set(), selected_target
-            )
-            if dependencies is None:
-                raise FlowError("FLOW-DEPENDENCY-STALE", dependency_error or "依赖阶段已过期")
+            if prevalidated_dependencies is None:
+                manifest = self.store.load()
+                dependency_memo: dict[tuple[str, str | None], tuple[bool, str, Mapping[str, Any] | None]] = {}
+                dependencies, dependency_error = self._dependency_hashes(
+                    stage, manifest, dependency_memo, set(), selected_target
+                )
+                if dependencies is None:
+                    raise FlowError("FLOW-DEPENDENCY-STALE", dependency_error or "依赖阶段已过期")
+                dependency_records, dependency_record_error = self._dependency_records_from_memo(
+                    stage, dependency_memo, selected_target
+                )
+                if dependency_records is None:
+                    raise FlowError("FLOW-DEPENDENCY-STALE", dependency_record_error or "依赖阶段记录无效")
             fingerprint = stage_fingerprint(
                 _stage_contract(self.profile, stage, selected_target),
                 inputs, dependencies, versions,
@@ -999,10 +1179,13 @@ class FlowEngine:
                     elapsed_seconds=0.0,
                 )
 
+            dispatch_stage = stage
             with self._stage_target_lock(stage, selected_target, run_id):
                 if stage.kind == "deploy" and self.profile.bundle is not None:
                     if stage.options.get("bundle_scope") == "dependency_outputs":
-                        dispatch_stage = self._resolve_dependency_artifacts(stage, selected_target)
+                        dispatch_stage = self._resolve_dependency_artifacts(
+                            stage, selected_target, dependency_records=dependency_records
+                        )
                         _write_json(run_dir / "bundle-selection.json", {
                             "scope": "dependency_outputs",
                             "stage": stage.name,
@@ -1057,11 +1240,15 @@ class FlowEngine:
                         "inputs": inputs, "dependencies": dependencies,
                         "tools": versions, "contract": _stage_contract(self.profile, stage, selected_target),
                     })
-            post_dependencies, dependency_error = self._dependency_hashes(
-                stage, self.store.load(), {}, set(), selected_target
-            )
-            if post_dependencies is None or post_dependencies != dependencies:
-                raise FlowError("FLOW-DEPENDENCY-CHANGED", dependency_error or "阶段运行期间依赖发生变化")
+            if (prevalidated_dependencies is not None and stage.kind == "deploy"
+                    and stage.options.get("bundle_scope") == "dependency_outputs"):
+                self._verify_resolved_dependency_artifacts(dispatch_stage)
+            else:
+                post_dependencies, dependency_error = self._dependency_hashes(
+                    stage, self.store.load(), {}, set(), selected_target
+                )
+                if post_dependencies is None or post_dependencies != dependencies:
+                    raise FlowError("FLOW-DEPENDENCY-CHANGED", dependency_error or "阶段运行期间依赖发生变化")
             try:
                 output_record = {
                     "logical_output_root": self.profile.output_dir.relative_to(self.profile.root).as_posix(),
@@ -1100,7 +1287,13 @@ class FlowEngine:
             raise FlowError("FLOW-DEPENDENCY-STALE", f"必需阶段 {stage_name!r} 已过期：{reason}")
         return record
 
-    def _resolve_dependency_artifacts(self, stage: StageConfig, target: str | None) -> StageConfig:
+    def _resolve_dependency_artifacts(
+        self,
+        stage: StageConfig,
+        target: str | None,
+        *,
+        dependency_records: Mapping[str, Mapping[str, Any]] | None = None,
+    ) -> StageConfig:
         """Bind selected bundle artifacts directly to current prerequisite run outputs."""
         bundle = self.profile.bundle
         if bundle is None:
@@ -1123,7 +1316,15 @@ class FlowEngine:
             if producer is None or producer not in stage.needs:
                 raise FlowError("FLOW-BUNDLE-DEPENDENCY",
                                 f"JTAG 阶段必须直接依赖 {key!r} 的当前产物阶段")
-            record = self._require_cached(producer, target)
+            if dependency_records is None:
+                record = self._require_cached(producer, target)
+            else:
+                record = dependency_records.get(producer)
+                if not isinstance(record, Mapping):
+                    raise FlowError(
+                        "FLOW-BUNDLE-DEPENDENCY",
+                        f"JTAG 阶段缺少已验证的产物阶段记录：{producer!r}",
+                    )
             source = logical_path(record, configured)
             outputs = record.get("outputs", {})
             expected = outputs.get(source) if isinstance(outputs, Mapping) else None
@@ -1142,6 +1343,26 @@ class FlowEngine:
         options = dict(stage.options)
         options["_dependency_artifact_sources"] = resolved
         return replace(stage, options=options)
+
+    def _verify_resolved_dependency_artifacts(self, stage: StageConfig) -> None:
+        """Re-hash exactly the files handed to a dependency-output deploy runner."""
+        selected = stage.options.get("_dependency_artifact_sources")
+        if not isinstance(selected, Mapping):
+            raise FlowError("FLOW-BUNDLE-DEPENDENCY", "JTAG 阶段没有已解析的依赖产物记录")
+        for configured, raw in selected.items():
+            if not isinstance(configured, str) or not isinstance(raw, Mapping):
+                raise FlowError("FLOW-BUNDLE-DEPENDENCY", "JTAG 依赖产物记录格式无效")
+            source = raw.get("path")
+            expected = raw.get("sha256")
+            if not isinstance(source, str) or not isinstance(expected, str):
+                raise FlowError("FLOW-BUNDLE-DEPENDENCY", f"JTAG 依赖产物缺少哈希：{configured!r}")
+            try:
+                actual = hash_artifact(self.profile.root, source)
+            except (FingerprintError, OSError, ValueError) as exc:
+                raise FlowError("FLOW-BUNDLE-DEPENDENCY",
+                                f"JTAG 依赖产物无法在部署后核验：{source}: {exc}") from exc
+            if actual != expected:
+                raise FlowError("FLOW-DEPENDENCY-CHANGED", f"部署期间 JTAG 产物哈希已变化：{source}")
 
     def _refresh_bundle(self, target: str | None, *, required: bool) -> dict[str, Any] | None:
         """Publish only when every producer and its full dependency chain are current."""
@@ -1218,7 +1439,7 @@ class FlowEngine:
 
     def _resource_keys(self, stage: StageConfig, target: str | None) -> set[str]:
         keys = {f"resource:{item}" for item in stage.resources}
-        exclusive_toolchains = {"vivado", "vitis", "xsct", "program_flash", "bootgen"}
+        exclusive_toolchains = {"vivado", "vitis", "xsdb", "program_flash", "bootgen"}
         for name in stage.toolchains:
             config = self.profile.toolchains[name]
             executable = config.command[0]
@@ -1255,15 +1476,26 @@ class FlowEngine:
         deploy_barrier = deploy_barrier or set()
         execute_order = [name for name in ordered if name in set(execute_names)]
         execute_set = set(execute_order)
-        for name in ordered:
+        for name in execute_order:
             stage = self.profile.stages[name]
-            if name not in execute_set:
-                self._require_cached(name, stage.target or target)
-                continue
             self._check_runner(stage)
+            self._validate_runner_toolchains(stage)
             self._check_side_effects((name,), allow_side_effects)
             if stage.kind not in {"build", "test", "validate", "deploy"}:
                 raise FlowError("FLOW-STAGE-KIND", f"不支持的阶段类型：{stage.kind}")
+
+        prevalidated_manifest = self.store.load()
+        prevalidated_memo: dict[tuple[str, str | None], tuple[bool, str, Mapping[str, Any] | None]] = {}
+        prevalidated_skipped: dict[str, Mapping[str, Any]] = {}
+        for name in ordered:
+            stage = self.profile.stages[name]
+            if name not in execute_set:
+                valid, reason, record = self._cache_state(
+                    name, prevalidated_manifest, prevalidated_memo, set(), stage.target or target
+                )
+                if not valid or not isinstance(record, Mapping):
+                    raise FlowError("FLOW-DEPENDENCY-STALE", f"必需阶段 {name!r} 已过期：{reason}")
+                prevalidated_skipped[name] = record
 
         completed = set(ordered) - execute_set
         pending = list(execute_order)
@@ -1319,9 +1551,19 @@ class FlowEngine:
                     )
                     if output_conflict:
                         continue
+                    prevalidated_dependencies: dict[str, Mapping[str, Any]] | None = None
+                    if (stage.kind == "deploy" and stage.options.get("bundle_scope") == "dependency_outputs"
+                            and all(dep not in execute_set for dep in stage.needs)):
+                        candidate_records = {dep: prevalidated_skipped.get(dep) for dep in stage.needs}
+                        if all(isinstance(record, Mapping) for record in candidate_records.values()):
+                            prevalidated_dependencies = {
+                                dep: record for dep, record in candidate_records.items()
+                                if isinstance(record, Mapping)
+                            }
                     future = pool.submit(
                         self._execute_stage, stage, target=target, force=force,
                         allow_side_effects=allow_side_effects,
+                        prevalidated_dependencies=prevalidated_dependencies,
                     )
                     running[future] = (name, resources)
                     active_resources.update(resources)
@@ -1675,6 +1917,8 @@ class FlowEngine:
             name for name, item in self.profile.stages.items()
             if selected_target is None or item.target is None or item.target == selected_target
         ]
+        for name in scope_names:
+            self._validate_runner_toolchains(self.profile.stages[name])
         toolchain_names = list(dict.fromkeys(
             toolchain for name in scope_names for toolchain in self.profile.stages[name].toolchains
         ))

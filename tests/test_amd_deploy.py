@@ -84,6 +84,9 @@ class AmdDeployHelpersTests(unittest.TestCase):
                 hw_server_url="tcp:localhost:3121", run_ms=250,
                 ps_target_pattern="PSU", pl_target_pattern="xczu*",
                 cpu_target_pattern="APU*", ps_init_commands=("psu_init", "psu_post_config"),
+                jtag_frequency_hz=30_000_000,
+                jtag_cable_pattern="Digilent Zybo Z7*",
+                dow_bypass_cache_sync=True,
             )
             self.assertIn("select_unique_target $pl_target_pattern PL", script)
             self.assertIn('set ps_target_pattern "PSU"', script)
@@ -91,9 +94,26 @@ class AmdDeployHelpersTests(unittest.TestCase):
             self.assertIn("APP_ELF_DOWNLOADED", script)
             self.assertIn("恰好匹配一个目标", script)
             self.assertIn("design image.bit", script)
+            self.assertIn("set jtag_frequency_hz 30000000", script)
+            self.assertIn('set jtag_cable_pattern "Digilent Zybo Z7*"', script)
+            self.assertIn("jtag frequency $jtag_frequency_hz", script)
+            self.assertIn("log_jtag_phase fpga_config $phase_start_ms", script)
+            self.assertIn("log_jtag_phase elf_download $phase_start_ms", script)
+            self.assertIn("dow -bypass-cache-sync $elf_file", script)
         with self.assertRaises(DeployCommandError):
             render_zynq_jtag_program_tcl("missing.bit", "missing.tcl", "missing.elf",
                                          hw_server_url="tcp:localhost:3121")
+
+    def test_jtag_frequency_requires_unique_cable_filter(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for filename in ("design.bit", "ps_init.tcl", "app.elf"):
+                (root / filename).write_bytes(b"x")
+            with self.assertRaises(DeployCommandError):
+                render_zynq_jtag_program_tcl(
+                    root / "design.bit", root / "ps_init.tcl", root / "app.elf",
+                    hw_server_url="tcp:localhost:3121", jtag_frequency_hz=30_000_000,
+                )
 
 
 if __name__ == "__main__":

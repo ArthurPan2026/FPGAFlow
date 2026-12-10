@@ -151,6 +151,9 @@ def render_zynq_jtag_program_tcl(
     pl_target_pattern: str = "xc7z020*",
     cpu_target_pattern: str = "ARM Cortex-A9 MPCore #0",
     ps_init_commands: Iterable[str] = ("ps7_init", "ps7_post_config"),
+    jtag_frequency_hz: int | None = None,
+    jtag_cable_pattern: str | None = None,
+    dow_bypass_cache_sync: bool = False,
 ) -> str:
     """生成由 profile 参数化的 Zynq 联合 JTAG 脚本。
 
@@ -159,6 +162,8 @@ def render_zynq_jtag_program_tcl(
     """
     if run_ms < 0:
         raise DeployCommandError("run_ms 不能为负数")
+    if not isinstance(dow_bypass_cache_sync, bool):
+        raise DeployCommandError("dow_bypass_cache_sync 必须是布尔值")
     if not hw_server_url.strip():
         raise DeployCommandError("hw_server URL 不能为空")
     for path in (bitstream, ps_init_script, elf):
@@ -167,6 +172,49 @@ def render_zynq_jtag_program_tcl(
     init_commands = tuple(ps_init_commands)
     if not init_commands or any(not command.strip() for command in init_commands):
         raise DeployCommandError("PS 初始化命令列表不能为空")
+    if jtag_frequency_hz is not None:
+        if isinstance(jtag_frequency_hz, bool) or not isinstance(jtag_frequency_hz, int) or jtag_frequency_hz <= 0:
+            raise DeployCommandError("jtag_frequency_hz 必须是正整数")
+        if not isinstance(jtag_cable_pattern, str) or not jtag_cable_pattern.strip():
+            raise DeployCommandError("设置 JTAG 频率时必须提供唯一的 jtag_cable_pattern")
+        jtag_setup_lines = [
+            f"set jtag_frequency_hz {jtag_frequency_hz}",
+            f"set jtag_cable_pattern {tcl_quote(jtag_cable_pattern)}",
+            "set jtag_scan_start_ms [clock milliseconds]",
+            "set jtag_cable_matches {}",
+            "foreach jtag_properties [jtag targets -target-properties] {",
+            "    if {[string match $jtag_cable_pattern [dict get $jtag_properties name]]} {",
+            "        lappend jtag_cable_matches $jtag_properties",
+            "    }",
+            "}",
+            "if {[llength $jtag_cable_matches] != 1} {",
+            '    error "JTAG cable pattern must match exactly one cable; pattern={$jtag_cable_pattern} matches=$jtag_cable_matches"',
+            "}",
+            "set jtag_cable [lindex $jtag_cable_matches 0]",
+            "set jtag_cable_id [dict get $jtag_cable node_id]",
+            "jtag targets $jtag_cable_id",
+            'puts "JTAG_CABLE_SELECTED id=$jtag_cable_id name=[dict get $jtag_cable name]"',
+            'puts "JTAG_PHASE_MS cable_scan=[expr {[clock milliseconds] - $jtag_scan_start_ms}]"',
+            "set jtag_supported_frequencies [jtag frequency -list]",
+            "if {[lsearch -exact $jtag_supported_frequencies $jtag_frequency_hz] < 0} {",
+            '    error "Requested JTAG frequency $jtag_frequency_hz is not supported; supported=$jtag_supported_frequencies"',
+            "}",
+            "set jtag_frequency_before [jtag frequency]",
+            "set jtag_frequency_start_ms [clock milliseconds]",
+            "set jtag_frequency_actual [jtag frequency $jtag_frequency_hz]",
+            "if {$jtag_frequency_actual != $jtag_frequency_hz} {",
+            '    error "JTAG frequency request did not take effect; requested=$jtag_frequency_hz actual=$jtag_frequency_actual"',
+            "}",
+            'puts "JTAG_FREQUENCY_BEFORE_HZ=$jtag_frequency_before"',
+            'puts "JTAG_FREQUENCY_HZ=$jtag_frequency_actual"',
+            'puts "JTAG_PHASE_MS frequency=[expr {[clock milliseconds] - $jtag_frequency_start_ms}]"',
+        ]
+        jtag_setup_tcl = "\n".join(jtag_setup_lines)
+    elif jtag_cable_pattern is not None:
+        raise DeployCommandError("jtag_cable_pattern 只有与 jtag_frequency_hz 一起提供时才能使用")
+    else:
+        jtag_setup_tcl = ""
+    dow_command = "dow -bypass-cache-sync $elf_file" if dow_bypass_cache_sync else "dow $elf_file"
     return f'''set bit_file {tcl_quote(Path(bitstream).resolve())}
 set ps_init_file {tcl_quote(Path(ps_init_script).resolve())}
 set elf_file {tcl_quote(Path(elf).resolve())}
@@ -176,10 +224,23 @@ set ps_target_pattern {tcl_quote(ps_target_pattern)}
 set pl_target_pattern {tcl_quote(pl_target_pattern)}
 set cpu_target_pattern {tcl_quote(cpu_target_pattern)}
 set ps_init_commands {_tcl_list(init_commands)}
+set processor_targets {{}}
+
+proc refresh_processor_targets {{}} {{
+    global processor_targets
+    set phase_start_ms [clock milliseconds]
+    set processor_targets [targets -target-properties]
+    puts "JTAG_PHASE_MS target_scan=[expr {{[clock milliseconds] - $phase_start_ms}}]"
+}}
 
 proc select_unique_target {{pattern label}} {{
+    global processor_targets
     set matches {{}}
-    foreach properties [targets -target-properties] {{
+    if {{[llength $processor_targets] == 0}} {{
+        refresh_processor_targets
+    }}
+    set phase_start_ms [clock milliseconds]
+    foreach properties $processor_targets {{
         if {{[string match $pattern [dict get $properties name]]}} {{
             lappend matches $properties
         }}
@@ -192,28 +253,63 @@ proc select_unique_target {{pattern label}} {{
     set target_name [dict get $properties name]
     targets -set $target_id
     puts "TARGET_SELECTED $label id=$target_id name=$target_name"
+    puts "JTAG_PHASE_MS target_select_$label=[expr {{[clock milliseconds] - $phase_start_ms}}]"
 }}
 
+proc log_jtag_phase {{label start_ms}} {{
+    puts "JTAG_PHASE_MS $label=[expr {{[clock milliseconds] - $start_ms}}]"
+}}
+
+set phase_start_ms [clock milliseconds]
 connect -url $hw_server_url
+log_jtag_phase connect $phase_start_ms
+{jtag_setup_tcl}
+refresh_processor_targets
+set phase_start_ms [clock milliseconds]
 select_unique_target $ps_target_pattern PS
+log_jtag_phase select_ps $phase_start_ms
+set phase_start_ms [clock milliseconds]
 rst -system
+log_jtag_phase reset_system $phase_start_ms
+set phase_start_ms [clock milliseconds]
 after 1000
+log_jtag_phase reset_settle $phase_start_ms
+set phase_start_ms [clock milliseconds]
 select_unique_target $pl_target_pattern PL
+log_jtag_phase select_pl $phase_start_ms
+set phase_start_ms [clock milliseconds]
 fpga $bit_file
+log_jtag_phase fpga_config $phase_start_ms
 puts "PL_CONFIGURED"
+refresh_processor_targets
+set phase_start_ms [clock milliseconds]
 select_unique_target $ps_target_pattern PS
+log_jtag_phase select_ps_after_pl $phase_start_ms
+set phase_start_ms [clock milliseconds]
 source $ps_init_file
 foreach init_command $ps_init_commands {{ uplevel #0 $init_command }}
+log_jtag_phase ps_init $phase_start_ms
 puts "PS_INITIALIZED"
+set phase_start_ms [clock milliseconds]
 select_unique_target $cpu_target_pattern CPU
+log_jtag_phase select_cpu $phase_start_ms
+set phase_start_ms [clock milliseconds]
 rst -processor
-dow $elf_file
+log_jtag_phase reset_processor $phase_start_ms
+set phase_start_ms [clock milliseconds]
+{dow_command}
+log_jtag_phase elf_download $phase_start_ms
 puts "APP_ELF_DOWNLOADED"
+set phase_start_ms [clock milliseconds]
 con
 puts "APP_RUNNING"
 after $run_ms
+log_jtag_phase app_start_wait $phase_start_ms
 puts "APP_RAN_[format %d $run_ms]MS"
+set phase_start_ms [clock milliseconds]
 select_unique_target $cpu_target_pattern CPU
-puts "APP_PC=[rrd pc]"
+set app_pc [rrd pc]
+log_jtag_phase read_pc $phase_start_ms
+puts "APP_PC=$app_pc"
 exit
 '''

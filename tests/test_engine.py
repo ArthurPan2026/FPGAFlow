@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any, Mapping
+from unittest.mock import patch
 
 import fpga_flow.engine as engine_module
 from fpga_flow.cli import build_parser, main
@@ -92,6 +93,9 @@ def _write_profile(
     if expected_python is not None:
         lines += ["", "[toolchains.python]", f"command = [{_quote(sys.executable)}]",
                   'version_args = ["--version"]', f"expected_version = {_quote(expected_python)}"]
+    if any("xsdb" in stage.get("toolchains", []) for stage in stages.values()):
+        lines += ["", "[toolchains.xsdb]", f"command = [{_quote(sys.executable)}]",
+                  'version_args = ["--version"]', 'expected_version = "Python"']
     for target_name, target_values in (targets or {}).items():
         lines += ["", f"[targets.{target_name}]"]
         for key, value in target_values.items():
@@ -176,6 +180,71 @@ class EngineIntegrationTests(unittest.TestCase):
     def _engine(self, stages: Mapping[str, Mapping[str, Any]], **kwargs: Any) -> FlowEngine:
         profile = _write_profile(self.root, stages, **kwargs)
         return FlowEngine(load_profile(profile))
+
+    def test_doctor_rejects_xsct_jtag_before_probing_toolchain(self) -> None:
+        sentinel = self.root / "xsct-probe-ran"
+        probe = self.root / "tools" / "fake_xsct.py"
+        probe.parent.mkdir(parents=True, exist_ok=True)
+        probe.write_text(
+            f"from pathlib import Path\nPath({_quote(str(sentinel))}).write_text('ran')\n",
+            encoding="utf-8",
+        )
+        profile_path = _write_profile(
+            self.root,
+            {
+                "hardware": _count_stage("out/hardware.bit"),
+                "deploy_jtag": {
+                    "kind": "deploy",
+                    "needs": ["hardware"],
+                    "target": "zybo",
+                    "toolchains": ["xsct"],
+                    "runner": "amd.zynq.jtag",
+                    "outputs": [],
+                },
+            },
+            expected_python=None,
+        )
+        profile_path.write_text(
+            profile_path.read_text(encoding="utf-8")
+            + "\n[toolchains.xsct]\n"
+            + f"command = [{_quote(sys.executable)}, {_quote(str(probe))}]\n"
+            + "version_args = []\nexpected_version = \"unused\"\n",
+            encoding="utf-8",
+        )
+        engine = FlowEngine(
+            load_profile(profile_path),
+            providers={"amd.zynq.jtag": FakeTransportProvider()},
+        )
+
+        with self.assertRaises(FlowError) as caught:
+            engine.doctor(target="zybo", stage="deploy_jtag")
+
+        self.assertEqual(caught.exception.code, "FLOW-JTAG-XSCT-REMOVED")
+        self.assertFalse(sentinel.exists())
+        with self.assertRaises(FlowError) as caught:
+            engine.deploy("zybo", stage_name="deploy_jtag", allow_destructive=True)
+        self.assertEqual(caught.exception.code, "FLOW-JTAG-XSCT-REMOVED")
+        self.assertFalse((self.root / "out" / "hardware.bit").exists())
+
+    def test_xsdb_is_an_exclusive_toolchain_resource(self) -> None:
+        profile_path = _write_profile(
+            self.root,
+            {
+                "deploy_jtag": {
+                    "kind": "deploy",
+                    "target": "zybo",
+                    "toolchains": ["xsdb"],
+                    "runner": "amd.zynq.jtag",
+                    "outputs": [],
+                },
+            },
+            expected_python=None,
+        )
+        engine = FlowEngine(load_profile(profile_path))
+
+        keys = engine._resource_keys(engine.profile.stages["deploy_jtag"], "zybo")
+
+        self.assertEqual(sum(key.startswith("toolchain:") for key in keys), 1)
 
     def test_release_does_not_run_board_checks_for_an_unselected_deployment(self) -> None:
         stages = {
@@ -292,7 +361,7 @@ class EngineIntegrationTests(unittest.TestCase):
         first_run_id = first["stages"][0]["run_id"]
         first_run_dir = engine.store.run_path(first_run_id).parent
         self.assertEqual(json.loads((first_run_dir / "run.json").read_text(encoding="utf-8"))["run_id"], first_run_id)
-        self.assertEqual(engine.store.read_run_record(first_run_id)["fpga_flow_version"], "1.0.0")
+        self.assertEqual(engine.store.read_run_record(first_run_id)["fpga_flow_version"], "1.1.0")
         self.assertEqual(json.loads((first_run_dir / "command.json").read_text(encoding="utf-8"))["argv"][0], sys.executable)
         self.assertEqual((self.root / "out/counter.txt").read_text(encoding="utf-8"), "1")
         second = engine.build("hardware")
@@ -396,6 +465,40 @@ class EngineIntegrationTests(unittest.TestCase):
         result = engine.build("hardware")
         self.assertEqual(result["status"], "succeeded")
         self.assertTrue((self.root / "out/hardware.bit").is_file())
+
+    def test_toolchain_probe_is_persistent_and_invalidates_on_version_lock_change(self) -> None:
+        stage = _count_stage("out/validation.txt", "out/validation-count.txt")
+        stage["kind"] = "validate"
+        stage["toolchains"] = ["python"]
+        profile_path = _write_profile(
+            self.root, {"board_smoke": stage}, suites={"board": ["board_smoke"]}
+        )
+        original_probe = engine_module.probe_toolchain
+
+        with patch.object(engine_module, "probe_toolchain", wraps=original_probe) as probe:
+            first = FlowEngine(load_profile(profile_path)).validate("board")
+            second = FlowEngine(load_profile(profile_path)).validate("board")
+            self.assertEqual(probe.call_count, 1)
+            self.assertFalse(first["stages"][0]["cache_hit"])
+            self.assertFalse(second["stages"][0]["cache_hit"])
+
+            second_run_id = second["stages"][0]["run_id"]
+            reference_path = (self.root / "out/fpga-flow/runs" / second_run_id /
+                              "toolchains/python/probe-reference.json")
+            reference = json.loads(reference_path.read_text(encoding="utf-8"))
+            self.assertEqual(reference["scope"], "persistent")
+            self.assertTrue(reference["cached_at_utc"])
+
+            profile_text = profile_path.read_text(encoding="utf-8")
+            profile_path.write_text(
+                profile_text.replace('expected_version = "Python"',
+                                     'expected_version = "Python version changed"'),
+                encoding="utf-8",
+            )
+            with self.assertRaises(FlowError) as raised:
+                FlowEngine(load_profile(profile_path)).validate("board")
+            self.assertEqual(raised.exception.code, "FLOW-TOOLCHAIN")
+            self.assertEqual(probe.call_count, 2)
 
     def test_toolchain_expected_version_lock_fails_closed(self) -> None:
         profile = _write_profile(self.root, {"hardware": _count_stage("out/hardware.bit")}, expected_python="not-a-real-python-version")
@@ -585,6 +688,7 @@ class EngineIntegrationTests(unittest.TestCase):
             "needs": ["hardware"],
             "runner": "amd.zynq.jtag",
             "target": "zybo",
+            "toolchains": ["xsdb"],
             "options": {"receipt": "out/jtag.receipt"},
             "outputs": ["out/jtag.receipt"],
         }
@@ -658,7 +762,7 @@ class EngineIntegrationTests(unittest.TestCase):
     def test_uart_only_profile_change_preserves_jtag_fingerprint_but_updates_uart_validation(self) -> None:
         hardware = _count_stage("out/hardware.bit", "out/hardware-count.txt")
         jtag = {"kind": "deploy", "runner": "amd.zynq.jtag", "target": "zybo",
-                "needs": ["hardware"], "toolchains": [], "options": {"receipt": "out/jtag.receipt"},
+                "needs": ["hardware"], "toolchains": ["xsdb"], "options": {"receipt": "out/jtag.receipt"},
                 "outputs": ["out/jtag.receipt"]}
         uart = {"kind": "validate", "runner": "amd.uart.commands", "target": "zybo",
                 "needs": ["hardware"], "toolchains": [], "options": {"receipt": "out/uart.receipt"},

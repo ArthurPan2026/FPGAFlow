@@ -10,6 +10,8 @@ CLI 解析 `--project`、`--config` 或 `--workspace`。项目描述器读取 XP
 
 AMD provider 执行 JTAG、QSPI 等操作，UART provider 执行项目声明的命令与断言。进程使用 argv 启动，stdout/stderr 持续保存到运行目录。
 
+Zynq JTAG provider 只使用 XSDB Tcl CLI。Vitis Python API 由消费项目的声明式命令阶段调用，例如用 `vitis -s` 创建平台和 domain；Flow 不把 AMD Python 模块加载到自身的 Python 3.15 进程中。XSCT-only JTAG 阶段会在工具探测前失败并给出迁移提示。
+
 ## 跨项目 DAG
 
 ![跨项目产物流程](figures/workspace-dag.svg)

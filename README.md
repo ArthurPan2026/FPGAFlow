@@ -1,6 +1,6 @@
 # FPGAFlow
 
-FPGAFlow 1.0.0 coordinates external Agents through project intake, fast iteration, stable releases, rollback and task handoff. The LLM stays outside FPGAFlow. Flow owns project evidence, versioned tool execution, precise cache decisions, checkpoints and delivery records.
+FPGAFlow 1.1.0 coordinates external Agents through project intake, fast iteration, stable releases, rollback and task handoff. The LLM stays outside FPGAFlow. Flow owns project evidence, versioned tool execution, precise cache decisions, checkpoints and delivery records.
 
 ## Start here
 
@@ -30,7 +30,7 @@ fpga-flow manifest-preview --project-root /path/to/project --manifest /tmp/fpga-
 fpga-flow manifest-apply --project-root /path/to/project --manifest /tmp/fpga-project.toml
 ```
 
-FPGAFlow 1.0 runtime commands read only schema-v2 `fpga-project.toml`. `migrate-config` is the one-time conversion path for 0.3.1 full-flow and descriptor configurations. Migration preserves a recoverable host-local backup and reports unmapped fields.
+FPGAFlow 1.1 runtime commands read only schema-v2 `fpga-project.toml`. `migrate-config` is the one-time conversion path for 0.3.1 full-flow and descriptor configurations. Migration preserves a recoverable host-local backup and reports unmapped fields.
 
 ## Fast iteration
 
@@ -70,6 +70,10 @@ fpga-flow --project /path/to/project/fpga-project.toml mcp
 MCP tools cover inspection, manifest preview/apply, doctor, fast/release planning and execution, project status, history, checkpoint/rollback, task handoff, AMD doc search, a read-only Vivado diagnostic allowlist, and Vivado source/constraint compile order through a fixed `open_project -read_only` query. Arbitrary Tcl is not exposed. A Windows client can launch this stdio process via SSH on its Linux tool host; toolchain, license and hardware access remain there. For an XPR, `vivado-project-files` reports the source and constraint order that Vivado resolves at runtime.
 
 Ross Skills guide the Agent's methodology. AMD documentation search and Vivado MCP diagnostics are tools the Agent can call separately. FPGAFlow can forward these providers using `fpga-flow.local.toml`; see [the example](docs/fpga-flow.local.toml.example). AMD tool versions are discovered from the local roots and recorded by `doctor`; FPGAFlow never installs licensed tools.
+
+## AMD software and JTAG
+
+Zynq JTAG deployment uses the XSDB Tcl command-line tool. A JTAG stage must declare `xsdb`; XSCT-only stages fail before tool probing or board operations. Platform and domain creation belong to the project adapter and can use the Vitis Python API through `vitis -s <script.py>`. Keep application builds incremental with the exported platform toolchain and CMake/Ninja where the project supports it. FPGAFlow does not import AMD Vitis modules into its Python 3.15 process.
 
 ## Agent guide and architecture
 

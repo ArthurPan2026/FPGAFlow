@@ -30,6 +30,8 @@ class BundleTests(unittest.TestCase):
             'bitstream = "out/build/hardware.bit"', 'fsbl = "out/build/fsbl.elf"',
             'app = "out/build/app.elf"', 'boot_bin = "out/build/boot.bin"',
             "[toolchains.python]", "command = " + json.dumps([sys.executable]),
+            "[toolchains.xsdb]", "command = " + json.dumps([sys.executable]),
+            'version_args = ["--version"]', 'expected_version = "Python"',
             "[targets.board]", 'family = "generic"',
         ]
         for stage, source, output, needs in (
@@ -84,18 +86,24 @@ class BundleTests(unittest.TestCase):
                 'runner = "amd.zynq.jtag"',
                 'target = "board"',
                 'needs = ["logic", "runtime", "software"]',
+                'toolchains = ["xsdb"]',
                 'options = {bundle_scope = "dependency_outputs", bitstream = "out/build/hardware.bit", ps_init_script = "out/build/fsbl.elf", elf = "out/build/app.elf"}',
             ]) + "\n")
 
         class FakeJTAG:
             def execute(self, stage, profile, run_dir, target):
-                return CommandResult(("fake-xsct",), profile.root, "start", "end", 0, 0,
+                return CommandResult(("fake-xsdb",), profile.root, "start", "end", 0, 0,
                                      False, "PL_CONFIGURED\nPS_INITIALIZED\nAPP_ELF_DOWNLOADED\nAPP_RUNNING\n", "")
 
         engine = FlowEngine(load_profile(self.config), providers={"amd.zynq.jtag": FakeJTAG()})
         with self.assertRaises(FlowError) as caught:
             engine._refresh_bundle("board", required=True)
         self.assertEqual(caught.exception.code, "FLOW-BUNDLE-STALE")
+
+        def unexpected_revalidation(*args, **kwargs):
+            raise AssertionError("deploy reused a separate dependency validation path")
+
+        engine._require_cached = unexpected_revalidation  # type: ignore[method-assign]
 
         result = engine.deploy("board", stage_name="deploy_jtag")
         self.assertEqual(result["status"], "succeeded")
@@ -105,6 +113,33 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(selection["scope"], "dependency_outputs")
         self.assertEqual(set(selection["dependency_fingerprints"]), {"logic", "runtime", "software"})
         self.assertFalse(self._bundle()["verification"]["jtag_deployed"])
+
+    def test_jtag_dependency_outputs_rehash_selected_artifacts_after_dispatch(self) -> None:
+        self.engine.build("image", with_deps=True)
+        with self.config.open("a", encoding="utf-8") as stream:
+            stream.write("\n".join([
+                "",
+                "[stages.deploy_jtag]",
+                'kind = "deploy"',
+                'runner = "amd.zynq.jtag"',
+                'target = "board"',
+                'needs = ["logic", "runtime", "software"]',
+                'toolchains = ["xsdb"]',
+                'options = {bundle_scope = "dependency_outputs", bitstream = "out/build/hardware.bit", ps_init_script = "out/build/fsbl.elf", elf = "out/build/app.elf"}',
+            ]) + "\n")
+
+        class MutatingJTAG:
+            def execute(self, stage, profile, run_dir, target):
+                selected = stage.options["_dependency_artifact_sources"]
+                app = profile.root / selected["out/build/app.elf"]["path"]
+                app.write_text("tampered during deploy", encoding="utf-8")
+                return CommandResult(("fake-xsdb",), profile.root, "start", "end", 0, 0,
+                                     False, "PL_CONFIGURED\nPS_INITIALIZED\nAPP_ELF_DOWNLOADED\nAPP_RUNNING\n", "")
+
+        engine = FlowEngine(load_profile(self.config), providers={"amd.zynq.jtag": MutatingJTAG()})
+        with self.assertRaises(FlowError) as caught:
+            engine.deploy("board", stage_name="deploy_jtag")
+        self.assertEqual(caught.exception.code, "FLOW-DEPENDENCY-CHANGED")
 
     def test_verification_is_not_inherited_by_a_different_bundle(self) -> None:
         self.engine.build("image", with_deps=True)

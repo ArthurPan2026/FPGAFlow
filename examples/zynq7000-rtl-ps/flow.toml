@@ -20,9 +20,14 @@ command = "vitis"
 version_args = ["-version"]
 expected_version = "2025.2.1"
 
-[toolchains.xsct]
-command = "xsct"
-version_args = ["-version"]
+[toolchains.python]
+command = "python3.15"
+version_args = ["--version"]
+expected_version = "Python 3.15.2"
+
+[toolchains.xsdb]
+command = "xsdb"
+version_command = ["xsdb", "-eval", "puts [version]; exit"]
 expected_version = "2025.2.1"
 
 [targets.zybo_z7_20]
@@ -43,19 +48,21 @@ description = "综合并实现 PL 设计，然后导出 XSA"
 [stages.platform]
 kind = "build"
 needs = ["hardware"]
-inputs = ["ps/platform/**/*.yaml", "scripts/build_ps.py"]
-outputs = ["out/platform/platform.xpfm", "out/platform/fsbl.elf", "out/platform/ps7_init.tcl"]
-command = ["vitis", "-s", "scripts/build_ps.py", "--stage", "platform"]
+cwd = "out"
+inputs = ["out/hardware/system.xsa", "scripts/build_ps.py"]
+outputs = ["out/platform/platform.xpfm", "out/platform/fsbl.elf", "out/platform/ps7_init.tcl", "out/platform/cortexa9_toolchain.cmake"]
+command = ["vitis", "-s", "../scripts/build_ps.py", "--stage", "platform"]
 toolchains = ["vitis"]
 timeout_seconds = 7200
 
 [stages.app]
 kind = "build"
 needs = ["platform"]
+cwd = "out"
 inputs = ["ps/app/src/**/*.c", "ps/app/src/**/*.h", "ps/app/CMakeLists.txt"]
 outputs = ["out/app/application.elf"]
-command = ["vitis", "-s", "scripts/build_ps.py", "--stage", "app"]
-toolchains = ["vitis"]
+command = ["python3.15", "../scripts/build_ps.py", "--stage", "app"]
+toolchains = ["python", "vitis"]
 timeout_seconds = 7200
 
 [stages.rtl_smoke]
@@ -81,7 +88,7 @@ success_markers = ["BOARD_SMOKE_PASS"]
 kind = "deploy"
 needs = ["hardware", "platform", "app"]
 target = "zybo_z7_20"
-toolchains = ["xsct"]
+toolchains = ["xsdb"]
 runner = "amd.zynq.jtag"
 destructive = true
 options = { bitstream = "out/hardware/system.bit", ps_init_script = "out/platform/ps7_init.tcl", elf = "out/app/application.elf", hw_server_url = "tcp:127.0.0.1:3121", run_ms = 1000, ps_target_pattern = "APU", pl_target_pattern = "xc7z020*", cpu_target_pattern = "ARM Cortex-A9 MPCore #0", ps_init_commands = ["ps7_init", "ps7_post_config"] }

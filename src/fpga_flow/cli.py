@@ -404,13 +404,13 @@ def _task_summary(record: dict[str, Any]) -> dict[str, Any]:
 def _require_unified_config(config_path: str | Path) -> Path:
     path = Path(config_path).expanduser().resolve(strict=True)
     if path.name.casefold() != "fpga-project.toml":
-        raise ValueError("FPGAFlow 1.0 runtime config must be named fpga-project.toml; use migrate-config for legacy files")
+        raise ValueError("FPGAFlow 1.1 runtime config must be named fpga-project.toml; use migrate-config for legacy files")
     try:
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise ValueError(f"无法读取项目配置：{path}: {exc}") from exc
     if raw.get("schema_version") != 2 or not isinstance(raw.get("project"), dict):
-        raise ValueError(f"FPGAFlow 1.0 执行只读取 schema_version=2 的 fpga-project.toml；请先运行 migrate-config --source {path}")
+        raise ValueError(f"FPGAFlow 1.1 执行只读取 schema_version=2 的 fpga-project.toml；请先运行 migrate-config --source {path}")
     return path
 
 
@@ -618,7 +618,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         strict_mode = (engine.profile.iteration_policy.get("strict_mode") is True
                        or engine.profile.release_policy.get("strict_mode") is True)
         if args.action == "release":
-            raise ValueError("FPGAFlow 1.0 稳定点发布必须先运行 release-plan，再运行 release-run")
+            raise ValueError("FPGAFlow 1.1 稳定点发布必须先运行 release-plan，再运行 release-run")
         if strict_mode and args.action in {"build", "validate", "deploy"}:
             raise ValueError("严格模式要求通过 fast-plan/fast-run 或 release-plan/release-run 操作")
         if args.action == "inventory":

@@ -20,10 +20,10 @@ command = "vitis"
 version_args = ["-version"]
 expected_version = "2025.2.1"
 
-[toolchains.xsct]
-command = "xsct"
-version_args = ["-version"]
-expected_version = "2025.2.1"
+[toolchains.python]
+command = "python3.15"
+version_args = ["--version"]
+expected_version = "Python 3.15.2"
 
 [toolchains.program_flash]
 command = "program_flash"
@@ -68,19 +68,21 @@ timeout_seconds = 14400
 [stages.platform]
 kind = "build"
 needs = ["hardware"]
-inputs = ["ps/platform/**/*.yaml", "scripts/build_ps.py"]
-outputs = ["out/platform/platform.xpfm", "out/platform/fsbl.elf", "out/platform/ps7_init.tcl"]
-command = ["vitis", "-s", "scripts/build_ps.py", "--stage", "platform"]
+cwd = "out"
+inputs = ["out/hardware/system.xsa", "scripts/build_ps.py"]
+outputs = ["out/platform/platform.xpfm", "out/platform/fsbl.elf", "out/platform/ps7_init.tcl", "out/platform/cortexa9_toolchain.cmake"]
+command = ["vitis", "-s", "../scripts/build_ps.py", "--stage", "platform"]
 toolchains = ["vitis"]
 timeout_seconds = 7200
 
 [stages.app]
 kind = "build"
 needs = ["platform"]
+cwd = "out"
 inputs = ["ps/app/src/**/*.c", "ps/app/src/**/*.h", "ps/app/CMakeLists.txt"]
 outputs = ["out/app/application.elf"]
-command = ["vitis", "-s", "scripts/build_ps.py", "--stage", "app"]
-toolchains = ["vitis"]
+command = ["python3.15", "../scripts/build_ps.py", "--stage", "app"]
+toolchains = ["python", "vitis"]
 timeout_seconds = 7200
 
 [stages.boot]

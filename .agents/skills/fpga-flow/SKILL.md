@@ -1,10 +1,10 @@
 ---
 name: fpga-flow
-version: 1.0.0
-description: Operate FPGAFlow 1.0 for project intake, fast iteration, rollback, stable releases and agent handoff.
+version: 1.1.0
+description: Operate FPGAFlow 1.1 for project intake, fast iteration, rollback, stable releases and agent handoff.
 ---
 
-# FPGAFlow 1.0.0 Agent Skill
+# FPGAFlow 1.1.0 Agent Skill
 
 Use this skill whenever an FPGA project is governed by `fpga-project.toml` or when a new project is being onboarded. The model stays external; FPGAFlow supplies evidence, workflow plans, execution, checkpoints and delivery records.
 
@@ -37,6 +37,12 @@ Use this skill whenever an FPGA project is governed by `fpga-project.toml` or wh
 - The server has no model API or model credentials. It does not expose arbitrary Tcl. The Vivado compile-order query is a fixed script and rejects XPR files outside the configured project root.
 - On a Windows agent host, MCP stdio can be tunneled through an SSH command that starts `fpga-flow mcp` on the configured Linux tool host. Keep Vivado/Vitis licensing, board access, SSH keys and release credentials on that host.
 - AMD Ross Skills guide the model's reasoning; AMD documentation search and Vivado MCP diagnostics are separate tools. Search the AMD docs when tool version, Tcl behavior or device details matter.
+
+## AMD software and JTAG tools
+
+- For Zynq JTAG deployment, declare the `xsdb` toolchain and use the `amd.zynq.jtag` runner. FPGAFlow 1.1 rejects JTAG stages that declare XSCT before probing tools or touching the board.
+- Use `vitis -s <script.py>` to run project-owned Vitis Python API scripts for platform and domain management. Run them under the Vitis environment; do not import Vitis modules into FPGAFlow's Python 3.15 process.
+- Use the platform-exported CMake toolchain with Ninja for incremental application builds when the project supports it. Keep QSPI programming on the separate `program_flash` runner.
 
 ## Context recovery
 

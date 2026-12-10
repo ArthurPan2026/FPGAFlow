@@ -1,6 +1,6 @@
-# FPGAFlow 1.0 Agent Workflow
+# FPGAFlow 1.1 Agent Workflow
 
-FPGAFlow 1.0.0 is an external-agent workflow coordinator. The model interprets the goal and evidence; FPGAFlow constrains project scope, records decisions, selects checks, verifies cached artifacts, runs declared commands, maintains rollback checkpoints and packages stable deliveries.
+FPGAFlow 1.1.0 is an external-agent workflow coordinator. The model interprets the goal and evidence; FPGAFlow constrains project scope, records decisions, selects checks, verifies cached artifacts, runs declared commands, maintains rollback checkpoints and packages stable deliveries.
 
 ## Architecture and scope
 
@@ -39,6 +39,8 @@ When `iteration.strict_mode` or `release.strict_mode` is true, direct CLI build/
 ## Toolchains and SSH
 
 The host-local `fpga-flow.local.toml` can specify `toolchain_roots`; FPGAFlow also checks `/tools/AMDDesignTools` when present. It searches known AMD layouts, so a shell with a minimal `PATH` can still resolve `Vivado/bin/vivado`, `Vitis/bin/vitis` and related tools. `doctor` records the resolved binary and reported version. FPGAFlow never downloads or installs licensed AMD tools.
+
+Zynq JTAG uses the XSDB Tcl CLI and requires the `xsdb` toolchain. A stage that declares XSCT is rejected before probing tools or touching the board. Vitis Python APIs are project-owned: invoke them with `vitis -s <script.py>` for platform and domain management. The Flow process itself continues to use Python 3.15; do not import Vitis modules into that interpreter. Application stages may call CMake/Ninja directly using the toolchain exported by the Vitis platform to preserve incremental builds.
 
 A Codex/MCP host can use an SSH stdio command to start the project-bound server on the Linux build host. Example shape (use the host's installed executable and project path):
 

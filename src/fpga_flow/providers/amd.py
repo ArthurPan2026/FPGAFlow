@@ -117,15 +117,28 @@ def _toolchain_prefix(stage: StageConfig, profile: FlowConfig, name: str) -> lis
     return list(toolchain.command)
 
 
+def _jtag_toolchain_name(stage: StageConfig, profile: FlowConfig) -> str:
+    if "xsct" in stage.toolchains:
+        raise AMDProviderError(
+            "JTAG 阶段不再支持 XSCT；请将 toolchains 改为 ['xsdb'] 并配置 [toolchains.xsdb]"
+        )
+    if "xsdb" not in stage.toolchains:
+        raise AMDProviderError("JTAG 阶段必须声明 XSDB 工具链")
+    if "xsdb" not in profile.toolchains:
+        raise AMDProviderError("JTAG 阶段缺少 [toolchains.xsdb] 配置")
+    return "xsdb"
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 class ZynqJTAGProvider:
-    """使用 XSCT 执行 PL+PS 联合部署，并由 profile 提供目标筛选条件。"""
+    """使用 XSDB Tcl 执行 PL+PS 联合部署，并由 profile 提供目标筛选条件。"""
 
     def preflight(self, stage: StageConfig, profile: FlowConfig, run_dir: Path,
                   target: str | None) -> dict[str, Any]:
+        toolchain = _toolchain_prefix(stage, profile, _jtag_toolchain_name(stage, profile))
         options = _target_options(stage, profile, target)
         required = ("hw_server_url", "ps_target_pattern", "pl_target_pattern", "cpu_target_pattern")
         missing = [name for name in required if name not in options]
@@ -139,21 +152,22 @@ class ZynqJTAGProvider:
             pl_target_pattern=str(options["pl_target_pattern"]),
             cpu_target_pattern=str(options["cpu_target_pattern"]),
         ), encoding="utf-8", newline="\n")
-        command = [*_toolchain_prefix(stage, profile, "xsct"), str(script)]
+        command = [*toolchain, str(script)]
         result = run_command(command, cwd=run_dir if profile.project_descriptor is not None else profile.root, env=stage.env,
                              timeout_seconds=min(stage.timeout_seconds or 45, 45),
                              log_dir=run_dir / "jtag-probe")
         if not result.succeeded:
-            raise AMDProviderError(result.error or "XSCT JTAG 只读预检失败")
+            raise AMDProviderError(result.error or "XSDB JTAG 只读预检失败")
         required_markers = ("PREFLIGHT_TARGET_OK PS", "PREFLIGHT_TARGET_OK PL",
                             "PREFLIGHT_TARGET_OK CPU", "PREFLIGHT_READ_ONLY")
         if any(marker not in result.stdout for marker in required_markers):
-            raise AMDProviderError("XSCT 输出缺少唯一目标预检结果")
+            raise AMDProviderError("XSDB 输出缺少唯一目标预检结果")
         return {"status": "ok", "read_only": True,
                 "targets": [line for line in result.stdout.splitlines() if line.startswith("PREFLIGHT_TARGET_OK")]}
 
     def execute(self, stage: StageConfig, profile: FlowConfig, run_dir: Path,
                 target: str | None) -> CommandResult:
+        toolchain = _toolchain_prefix(stage, profile, _jtag_toolchain_name(stage, profile))
         options = _target_options(stage, profile, target)
         required = (
             "bitstream", "ps_init_script", "elf", "hw_server_url",
@@ -193,6 +207,20 @@ class ZynqJTAGProvider:
             run_ms = int(options.get("run_ms", 1000))
         except (TypeError, ValueError) as exc:
             raise AMDProviderError("run_ms 必须是整数") from exc
+        jtag_frequency_value = options.get("jtag_frequency_hz")
+        if isinstance(jtag_frequency_value, bool):
+            raise AMDProviderError("jtag_frequency_hz 必须是正整数")
+        try:
+            jtag_frequency_hz = (None if jtag_frequency_value is None
+                                  else int(jtag_frequency_value))
+        except (TypeError, ValueError) as exc:
+            raise AMDProviderError("jtag_frequency_hz 必须是正整数") from exc
+        jtag_cable_pattern = options.get("jtag_cable_pattern")
+        if jtag_cable_pattern is not None and not isinstance(jtag_cable_pattern, str):
+            raise AMDProviderError("jtag_cable_pattern 必须是字符串")
+        dow_bypass_cache_sync = options.get("dow_bypass_cache_sync", False)
+        if not isinstance(dow_bypass_cache_sync, bool):
+            raise AMDProviderError("dow_bypass_cache_sync 必须是布尔值")
         script = run_dir / "jtag_program.tcl"
         script.parent.mkdir(parents=True, exist_ok=True)
         script.write_text(render_zynq_jtag_program_tcl(
@@ -203,8 +231,11 @@ class ZynqJTAGProvider:
             pl_target_pattern=str(options["pl_target_pattern"]),
             cpu_target_pattern=str(options["cpu_target_pattern"]),
             ps_init_commands=init_commands,
+            jtag_frequency_hz=jtag_frequency_hz,
+            jtag_cable_pattern=jtag_cable_pattern,
+            dow_bypass_cache_sync=dow_bypass_cache_sync,
         ), encoding="utf-8", newline="\n")
-        command = [*_toolchain_prefix(stage, profile, "xsct"), str(script)]
+        command = [*toolchain, str(script)]
         result = run_command(command, cwd=run_dir if profile.project_descriptor is not None else profile.root, env=stage.env,
                              timeout_seconds=stage.timeout_seconds)
         required_markers = ("PL_CONFIGURED", "PS_INITIALIZED", "APP_ELF_DOWNLOADED", "APP_RUNNING")

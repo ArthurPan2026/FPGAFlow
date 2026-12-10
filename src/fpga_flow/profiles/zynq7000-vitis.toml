@@ -39,10 +39,10 @@ command = ["vitis"]
 version_command = ["vitis", "--version"]
 expected_version = "Vitis v{vitis_version}"
 
-[toolchains.xsct]
-command = ["xsct"]
-version_command = ["xsct", "-eval", "puts [version]; exit"]
-expected_version = "xsct {vitis_version}"
+[toolchains.xsdb]
+command = ["xsdb"]
+version_command = ["xsdb", "-eval", "puts [version]; exit"]
+expected_version = "{vitis_version}"
 
 [toolchains.program_flash]
 command = ["program_flash"]
@@ -155,7 +155,7 @@ timeout_seconds = 14400
 kind = "deploy"
 needs = ["hardware", "platform", "app", "boot"]
 target = "board"
-toolchains = ["xsct"]
+toolchains = ["xsdb"]
 runner = "amd.zynq.jtag"
 destructive = true
 timeout_seconds = 180

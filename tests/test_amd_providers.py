@@ -9,7 +9,7 @@ from types import MappingProxyType
 
 from fpga_flow.fingerprint import hash_artifact
 from fpga_flow.models import BundleConfig, FlowConfig, StageConfig, ToolchainConfig
-from fpga_flow.providers.amd import QSPIProgramProvider, ZynqJTAGProvider
+from fpga_flow.providers.amd import AMDProviderError, QSPIProgramProvider, ZynqJTAGProvider
 
 
 class AMDProviderTests(unittest.TestCase):
@@ -57,13 +57,13 @@ class AMDProviderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="fpga flow jtag ") as tmp:
             root = Path(tmp)
             self._artifacts(root)
-            fake = root / "fake_xsct.py"
-            fake.write_text("import sys; print('XSCT_OK'); print(sys.argv[1]); "
+            fake = root / "fake_xsdb.py"
+            fake.write_text("import sys; print('XSDB_OK'); print(sys.argv[1]); "
                             "print('PL_CONFIGURED\\nPS_INITIALIZED\\nAPP_ELF_DOWNLOADED\\nAPP_RUNNING')\n", encoding="utf-8")
             stage = StageConfig(
                 "deploy_jtag", "deploy", ("hardware", "platform", "app"),
                 ("out/hardware/design.bit", "out/platform/ps-init.tcl", "out/app/application.elf"),
-                (), (), root, ("xsct",), MappingProxyType({}), 60,
+                (), (), root, ("xsdb",), MappingProxyType({}), 60,
                 target="board-a", destructive=True,
                 runner="amd.zynq.jtag",
                 options=MappingProxyType({
@@ -74,33 +74,84 @@ class AMDProviderTests(unittest.TestCase):
                     "ps_target_pattern": "PSU",
                     "pl_target_pattern": "xczu*",
                     "cpu_target_pattern": "APU*",
+                    "jtag_cable_pattern": "Digilent Zybo*",
+                    "jtag_frequency_hz": 30_000_000,
+                    "dow_bypass_cache_sync": True,
                     "ps_init_commands": ["psu_init", "psu_post_config"],
                     "run_ms": 20,
                 }),
             )
             profile = self._profile(root, stage=stage, toolchains={
-                "xsct": ToolchainConfig("xsct", (sys.executable, str(fake)), (), None),
+                "xsdb": ToolchainConfig("xsdb", (sys.executable, str(fake)), (), None),
             })
             run_dir = root / "out/fpga-flow/runs/jtag-run"
             run_dir.mkdir(parents=True)
             result = ZynqJTAGProvider().execute(stage, profile, run_dir, "board-a")
             self.assertTrue(result.succeeded, result.stderr)
-            self.assertIn("XSCT_OK", result.stdout)
+            self.assertIn("XSDB_OK", result.stdout)
             script = (run_dir / "jtag_program.tcl").read_text(encoding="utf-8")
             self.assertIn("select_unique_target $pl_target_pattern PL", script)
             self.assertIn("psu_post_config", script)
             self.assertIn("PSU", script)
             self.assertIn("恰好匹配一个目标", script)
+            self.assertIn("set jtag_frequency_hz 30000000", script)
+            self.assertIn("dow -bypass-cache-sync $elf_file", script)
 
-    def test_jtag_provider_preflight_does_not_deploy(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+    def test_jtag_provider_uses_xsdb_when_configured(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="fpga flow xsdb ") as tmp:
             root = Path(tmp)
-            fake = root / "fake_xsct_probe.py"
+            self._artifacts(root)
+            fake = root / "fake_xsdb.py"
             fake.write_text(
                 "print('PREFLIGHT_TARGET_OK PS')\n"
                 "print('PREFLIGHT_TARGET_OK PL')\n"
                 "print('PREFLIGHT_TARGET_OK CPU')\n"
-                "print('PREFLIGHT_READ_ONLY')\n",
+                "print('PREFLIGHT_READ_ONLY')\n"
+                "print('PL_CONFIGURED\\nPS_INITIALIZED\\nAPP_ELF_DOWNLOADED\\nAPP_RUNNING')\n",
+                encoding="utf-8",
+            )
+            stage = StageConfig(
+                "deploy_jtag", "deploy", ("hardware", "platform", "app"),
+                ("out/hardware/design.bit", "out/platform/ps-init.tcl", "out/app/application.elf"),
+                (), (), root, ("xsdb",), MappingProxyType({}), 60,
+                target="board-a", destructive=True, runner="amd.zynq.jtag",
+                options=MappingProxyType({
+                    "bitstream": "out/hardware/design.bit",
+                    "ps_init_script": "out/platform/ps-init.tcl",
+                    "elf": "out/app/application.elf",
+                    "hw_server_url": "tcp:localhost:3121",
+                    "ps_target_pattern": "PSU",
+                    "pl_target_pattern": "xczu*",
+                    "cpu_target_pattern": "APU*",
+                    "jtag_cable_pattern": "Digilent Zybo*",
+                    "jtag_frequency_hz": 30_000_000,
+                    "dow_bypass_cache_sync": True,
+                    "ps_init_commands": ["psu_init", "psu_post_config"],
+                    "run_ms": 20,
+                }),
+            )
+            profile = self._profile(root, stage=stage, toolchains={
+                "xsdb": ToolchainConfig("xsdb", (sys.executable, str(fake)), (), None),
+            })
+            run_dir = root / "out/fpga-flow/runs/xsdb-jtag"
+            run_dir.mkdir(parents=True)
+            provider = ZynqJTAGProvider()
+            preflight = provider.preflight(stage, profile, run_dir, "board-a")
+            result = provider.execute(stage, profile, run_dir, "board-a")
+            self.assertEqual(preflight["status"], "ok")
+            self.assertTrue(result.succeeded, result.stderr)
+            self.assertIn("APP_RUNNING", result.stdout)
+            script = (run_dir / "jtag_program.tcl").read_text(encoding="utf-8")
+            self.assertIn("dow -bypass-cache-sync $elf_file", script)
+            self.assertIn("jtag frequency $jtag_frequency_hz", script)
+
+    def test_jtag_provider_rejects_xsct_before_creating_or_running_probe(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sentinel = root / "xsct-was-launched"
+            fake = root / "fake_xsct.py"
+            fake.write_text(
+                f"from pathlib import Path; Path({str(sentinel)!r}).write_text('launched')\n",
                 encoding="utf-8",
             )
             stage = StageConfig(
@@ -114,6 +165,36 @@ class AMDProviderTests(unittest.TestCase):
             )
             profile = self._profile(root, stage=stage, toolchains={
                 "xsct": ToolchainConfig("xsct", (sys.executable, str(fake)), (), None),
+            })
+            run_dir = root / "preflight"
+            run_dir.mkdir()
+            with self.assertRaisesRegex(AMDProviderError, "不再支持 XSCT"):
+                ZynqJTAGProvider().preflight(stage, profile, run_dir, "board-a")
+            self.assertFalse(sentinel.exists())
+            self.assertFalse((run_dir / "jtag_preflight.tcl").exists())
+
+    def test_jtag_provider_preflight_does_not_deploy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake = root / "fake_xsdb_probe.py"
+            fake.write_text(
+                "print('PREFLIGHT_TARGET_OK PS')\n"
+                "print('PREFLIGHT_TARGET_OK PL')\n"
+                "print('PREFLIGHT_TARGET_OK CPU')\n"
+                "print('PREFLIGHT_READ_ONLY')\n",
+                encoding="utf-8",
+            )
+            stage = StageConfig(
+                "deploy_jtag", "deploy", (), (), (), (), root, ("xsdb",),
+                MappingProxyType({}), target="board-a", runner="amd.zynq.jtag",
+                options=MappingProxyType({
+                    "hw_server_url": "tcp:localhost:3121",
+                    "ps_target_pattern": "PSU", "pl_target_pattern": "xczu*",
+                    "cpu_target_pattern": "APU*",
+                }),
+            )
+            profile = self._profile(root, stage=stage, toolchains={
+                "xsdb": ToolchainConfig("xsdb", (sys.executable, str(fake)), (), None),
             })
             result = ZynqJTAGProvider().preflight(stage, profile, root / "preflight", "board-a")
             self.assertTrue(result["read_only"])
@@ -219,7 +300,7 @@ class AMDProviderTests(unittest.TestCase):
             self._artifacts(root)
             (root / "out/current").mkdir(parents=True)
             (root / "out/current/bundle.json").write_text("{stale bundle", encoding="utf-8")
-            fake = root / "fake_xsct.py"
+            fake = root / "fake_xsdb.py"
             fake.write_text(
                 "print('PL_CONFIGURED')\n"
                 "print('PS_INITIALIZED')\n"
@@ -230,7 +311,7 @@ class AMDProviderTests(unittest.TestCase):
             stage = StageConfig(
                 "deploy_jtag", "deploy", ("hardware", "platform", "app"),
                 ("out/hardware/design.bit", "out/platform/ps-init.tcl", "out/app/application.elf"),
-                (), (), root, ("xsct",), MappingProxyType({}), 60,
+                (), (), root, ("xsdb",), MappingProxyType({}), 60,
                 target="board-a", destructive=True, runner="amd.zynq.jtag",
                 options=MappingProxyType({
                     "bundle_scope": "dependency_outputs",
@@ -260,7 +341,7 @@ class AMDProviderTests(unittest.TestCase):
             )
             profile = replace(
                 self._profile(root, stage=stage, toolchains={
-                    "xsct": ToolchainConfig("xsct", (sys.executable, str(fake)), (), None),
+                    "xsdb": ToolchainConfig("xsdb", (sys.executable, str(fake)), (), None),
                 }),
                 bundle=BundleConfig(3, root / "out/current", {}),
             )
@@ -278,11 +359,11 @@ class AMDProviderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self._artifacts(root)
-            fake = root / "fake_xsct.py"
+            fake = root / "fake_xsdb.py"
             fake.write_text("print('unused')\n", encoding="utf-8")
             stage = StageConfig(
                 "deploy_jtag", "deploy", ("hardware", "platform", "app"), (), (), (), root,
-                ("xsct",), MappingProxyType({}), target="board-a", destructive=True,
+                ("xsdb",), MappingProxyType({}), target="board-a", destructive=True,
                 runner="amd.zynq.jtag", options=MappingProxyType({
                     "bitstream": "out/boot/BOOT.BIN", "ps_init_script": "out/platform/ps-init.tcl",
                     "elf": "out/app/application.elf", "hw_server_url": "tcp:localhost:3121",
@@ -291,7 +372,7 @@ class AMDProviderTests(unittest.TestCase):
                 })
             )
             profile = self._profile(root, stage=stage, toolchains={
-                "xsct": ToolchainConfig("xsct", (sys.executable, str(fake)), (), None),
+                "xsdb": ToolchainConfig("xsdb", (sys.executable, str(fake)), (), None),
             })
             run_dir = root / "out/fpga-flow/runs/jtag-run"
             run_dir.mkdir(parents=True)
