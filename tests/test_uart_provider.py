@@ -111,6 +111,25 @@ class UARTProviderTests(unittest.TestCase):
         )
         return profile, stage
 
+    def test_metric_boundaries_and_framing(self):
+        from fpga_flow.providers.uart import UARTProviderError, _metric_rules
+        for bad in ({}, {"min": 2, "max": 1}, {"min": float("nan")}, {"max": 2, "other": 1}):
+            with self.assertRaises(UARTProviderError):
+                _metric_rules({"metrics": [dict(name="x", **bad)]})
+        for fields, good in (("fps=58.00 ppm=599", True), ("fps=60.04 ppm=0", True),
+                             ("fps=57.99 ppm=0", False), ("fps=59.24 ppm=600", False),
+                             ("fps=30 ppm=0", False), ("fps=59 fps=59 ppm=5", False),
+                             ("fps=NaN ppm=1", False), ("fps=Inf ppm=1", False), ("ppm=2", False)):
+            with tempfile.TemporaryDirectory() as tmp:
+                fake = FakePort({"check": f"> \nSTART\nnoise fps=60\nRESULT {fields}\n> ".encode()})
+                step = dict(send="check", start_regex="^START", result_regex=r"^RESULT .+$",
+                            metrics=[dict(name="fps", min=58, max=60.5), dict(name="ppm", max_exclusive=600)])
+                profile, stage = self._profile(Path(tmp), dict(steps=[step], prompt_regex="^> ", timeout_seconds=0.2),
+                                               {"port": "COM5"})
+                result = UARTCommandProvider(serial_factory=lambda *a, **kw: fake).execute(stage, profile, Path(tmp), "board_a")
+                self.assertEqual(result.exit_code == 0, good, result.stderr)
+                self.assertTrue((Path(tmp) / "metrics.json").is_file())
+
     def test_uart_commands_match_profile_assertions_on_windows_style_port(self):
         with __import__("tempfile").TemporaryDirectory() as tmp:
             root = Path(tmp)

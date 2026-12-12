@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+import operator
+from decimal import Decimal
 from pathlib import Path
 import re
 import time
@@ -106,6 +108,60 @@ def _write_json(path: Path, value: Mapping[str, Any]) -> None:
     temporary.replace(path)
 
 
+
+_LIMITS = {"min": operator.ge, "max": operator.le, "equals": operator.eq,
+           "min_exclusive": operator.gt, "max_exclusive": operator.lt}
+
+
+def _metric_rules(step):
+    rules = {}
+    specs = step.get("metrics", ())
+    if not isinstance(specs, (list, tuple)):
+        raise UARTProviderError("metrics 必须是数组")
+    for spec in specs:
+        if not isinstance(spec, Mapping) or set(spec) - {"name", "pattern", *_LIMITS}:
+            raise UARTProviderError("指标定义存在未知配置")
+        name = spec.get("name")
+        if not isinstance(name, str) or not re.fullmatch(r"[\w.-]+", name) or name in rules:
+            raise UARTProviderError(f"指标名无效或重复 {name!r}")
+        bounds = {}
+        for key in _LIMITS.keys() & spec.keys():
+            if type(spec[key]) not in (int, float) or not Decimal(str(spec[key])).is_finite():
+                raise UARTProviderError(f"{name} 的阈值必须为有限数")
+            bounds[key] = Decimal(str(spec[key]))
+        low = bounds.get("min", bounds.get("min_exclusive", Decimal("-Infinity")))
+        high = bounds.get("max", bounds.get("max_exclusive", Decimal("Infinity")))
+        if (not bounds or ("equals" in bounds and len(bounds) != 1)
+                or {"min", "min_exclusive"} <= bounds.keys()
+                or {"max", "max_exclusive"} <= bounds.keys()
+                or low > high or (low == high and "min_exclusive" in bounds)
+                or (low == high and "max_exclusive" in bounds)):
+            raise UARTProviderError(f"{name} 的范围无效")
+        try:
+            pattern = re.compile(spec.get("pattern", rf"(?<![\w.-]){re.escape(name)}=(?P<value>[^\s,;]*)"), re.M)
+        except (TypeError, re.error) as exc:
+            raise UARTProviderError(str(exc)) from exc
+        if pattern.groupindex != {"value": 1} or pattern.groups != 1:
+            raise UARTProviderError(f"{name} 需要唯一的 value 捕获组")
+        rules[name] = pattern, bounds
+    return rules
+
+
+def _measure(rules, response):
+    rows = []
+    for name, (pattern, bounds) in rules.items():
+        values = pattern.findall(response)
+        reason = ""
+        if len(values) != 1:
+            reason = f"匹配次数 {len(values)}"
+        elif not re.fullmatch(r"[+-]?[0-9]+(?:\.[0-9]+)?", values[0]):
+            reason = "数值格式错误"
+        elif not all(_LIMITS[k](Decimal(values[0]), limit) for k, limit in bounds.items()):
+            reason = "超过限定范围"
+        rows.append(dict(name=name, values=values, limits={k: str(v) for k, v in bounds.items()},
+                         passed=not reason, reason=reason))
+    return rows
+
 class UARTCommandProvider:
     """执行 profile 串口步骤，区分字面匹配与正则匹配。"""
 
@@ -164,9 +220,16 @@ class UARTCommandProvider:
         steps = options.get("steps")
         if not isinstance(steps, (list, tuple)) or not steps:
             raise UARTProviderError("UART 提供器需要非空的 options.steps 数组")
+        records = []
         for index, raw_step in enumerate(steps):
             if not isinstance(raw_step, Mapping):
                 raise UARTProviderError(f"steps[{index}] 必须是 TOML 表")
+            _metric_rules(raw_step)
+            if not (0 <= float(raw_step.get("delay_before", 0)) <= 60):
+                raise UARTProviderError("delay_before 须在 0 至 60 秒内")
+            for key in ("result_regex", "start_regex", "poll_until"):
+                if key in raw_step:
+                    _compile_patterns((raw_step[key],), key)
             expected = _sequence(raw_step.get("expect", []), f"steps[{index}].expect", allow_empty=True)
             rejected = _sequence(raw_step.get("reject", []), f"steps[{index}].reject", allow_empty=True)
             _compile_patterns(expected, f"steps[{index}].expect")
@@ -175,7 +238,7 @@ class UARTCommandProvider:
             rejected_text = _sequence(raw_step.get("reject_text", []), f"steps[{index}].reject_text", allow_empty=True)
             if any(not text for text in (*expected_text, *rejected_text)):
                 raise UARTProviderError(f"steps[{index}] 的 expect_text/reject_text 不能包含空字符串")
-            if not expected and not expected_text and not bool(raw_step.get("allow_empty_response", False)):
+            if not expected and not expected_text and not raw_step.get("metrics") and not bool(raw_step.get("allow_empty_response", False)):
                 raise UARTProviderError(
                     f"steps[{index}] 必须声明 expect/expect_text，或设置 allow_empty_response=true"
                 )
@@ -208,7 +271,12 @@ class UARTCommandProvider:
                  stderr_path.open("a", encoding="utf-8", newline="") as err_log:
                 if bool(options.get("reset_input_buffer", True)) and hasattr(stream, "reset_input_buffer"):
                     stream.reset_input_buffer()
-                for index, raw_step in enumerate(steps):
+                index = 0
+                poll_deadline = None
+                while index < len(steps):
+                    raw_step = steps[index]
+                    if poll_deadline is None:
+                        time.sleep(float(raw_step.get("delay_before", 0)))
                     if not isinstance(raw_step, Mapping):
                         raise UARTProviderError(f"steps[{index}] 必须是 TOML 表")
                     command = raw_step.get("send")
@@ -252,6 +320,10 @@ class UARTCommandProvider:
                         if step_require_echo else None
                     echo_end = None
                     prompt_seen = False
+                    if raw_step.get("poll_until"):
+                        if poll_deadline is None:
+                            poll_deadline = deadline
+                        deadline = min(deadline, poll_deadline)
                     while time.monotonic() < deadline:
                         waiting = int(getattr(stream, "in_waiting", 0))
                         chunk = stream.read(max(1, min(waiting, 4096)))
@@ -264,7 +336,14 @@ class UARTCommandProvider:
                                 if echo_match is not None:
                                     echo_end = echo_match.end()
                             echo_seen = echo_pattern is None or echo_end is not None
-                            if step_prompt and echo_seen and _regex_match(step_prompt, response_text, "prompt"):
+                            scoped = response_text[echo_end:] if echo_end is not None else response_text
+                            if raw_step.get("start_regex"):
+                                start = re.search(raw_step["start_regex"], scoped, re.M)
+                                scoped = scoped[start.end():] if start else ""
+                            if raw_step.get("result_regex"):
+                                result = re.search(raw_step["result_regex"], scoped, re.M)
+                                scoped = scoped[result.end():] if result else ""
+                            if step_prompt and echo_seen and _regex_match(step_prompt, scoped, "prompt"):
                                 prompt_seen = True
                                 break
                         elif response and not require_prompt and time.monotonic() - last_data >= idle_seconds:
@@ -286,7 +365,7 @@ class UARTCommandProvider:
                         err_log.flush()
                         timed_out = True
                     assertion_errors = []
-                    if not expected and not expected_text and not bool(raw_step.get("allow_empty_response", False)):
+                    if not expected and not expected_text and not raw_step.get("metrics") and not bool(raw_step.get("allow_empty_response", False)):
                         raise UARTProviderError(
                             f"steps[{index}] 必须声明 expect/expect_text，或设置 allow_empty_response=true"
                         )
@@ -306,6 +385,30 @@ class UARTCommandProvider:
                         f"命令 {command!r} 的响应包含拒绝文本 {text!r}"
                         for text in rejected_text if text in assertion_text
                     )
+                    if raw_step.get("metrics"):
+                        body = assertion_text
+                        if raw_step.get("start_regex"):
+                            markers = list(re.finditer(raw_step["start_regex"], body, re.M))
+                            body = body[markers[0].end():] if len(markers) == 1 else ""
+                        if raw_step.get("result_regex"):
+                            matches = list(re.finditer(raw_step["result_regex"], body, re.M))
+                            body = matches[0].group() if len(matches) == 1 else ""
+                        rows = _measure(_metric_rules(raw_step), body)
+                        for row in rows:
+                            if not row["passed"]:
+                                assertion_errors.append(f"步骤 {index+1} 指标 {row}")
+                        records.append(dict(step=index+1, command=command, metrics=rows,
+                                            passed=not transport_failed and not assertion_errors,
+                                            response=body, errors=assertion_errors))
+                        _write_json(run_dir / "metrics.json", {"steps": records})
+                    if poll_deadline is not None and not transport_failed and not assertion_errors:
+                        if not _regex_match(raw_step["poll_until"], assertion_text, "poll_until"):
+                            if time.monotonic() + 0.2 < poll_deadline:
+                                time.sleep(0.2)
+                                continue
+                            assertion_errors.append(f"步骤 {index+1} 状态等待超时")
+                            timed_out = True
+                    poll_deadline = None
                     errors.extend(assertion_errors)
                     if assertion_errors:
                         err_log.write("\n".join(assertion_errors) + "\n")
@@ -317,6 +420,7 @@ class UARTCommandProvider:
                         options.get("continue_on_assertion_failure", False),
                     ))
                     completed_steps = index + 1
+                    index += 1
                     if assertion_errors and not continue_on_mismatch:
                         break
         except UARTProviderError:
