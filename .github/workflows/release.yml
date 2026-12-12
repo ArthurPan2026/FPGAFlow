@@ -29,11 +29,26 @@ jobs:
           python -m venv /tmp/fpga-flow-release
           /tmp/fpga-flow-release/bin/pip install dist/*.whl
           /tmp/fpga-flow-release/bin/fpga-flow --version
+      - name: 从更新日志提取说明并计算附件哈希
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          version = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+          entries = Path("CHANGELOG.md").read_text(encoding="utf-8").split("\n## ")[1:]
+          notes = [s.partition("\n")[2].strip() for s in entries if s.partition("\n")[0].strip() == version]
+          if len(notes) != 1 or not notes[0]:
+              raise SystemExit("缺少唯一的版本说明")
+          Path("release-notes.md").write_text(notes[0] + "\n", encoding="utf-8")
+          PY
+          cd dist
+          sha256sum *.whl *.tar.gz > SHA256SUMS
+          sha256sum -c SHA256SUMS
       - name: 发布 GitHub 版本产物
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          args=("$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes)
+          args=("$GITHUB_REF_NAME" dist/*.whl dist/*.tar.gz dist/SHA256SUMS --verify-tag --title "FPGAFlow $GITHUB_REF_NAME" --notes-file release-notes.md)
           if [[ "$GITHUB_REF_NAME" == *-dev* || "$GITHUB_REF_NAME" == *-alpha* || "$GITHUB_REF_NAME" == *-beta* || "$GITHUB_REF_NAME" == *-rc* ]]; then
             args+=(--prerelease)
           fi
