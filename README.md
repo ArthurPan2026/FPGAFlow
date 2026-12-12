@@ -1,8 +1,20 @@
 # FPGAFlow
 
-FPGAFlow 1.1.0 是面向 AMD FPGA 工程的构建、验证、部署与交付编排工具，支持外部 Agent 通过 CLI 或 MCP 接入，完成项目盘点、快速迭代、检查点回滚、稳定版本发布与任务交接。
+FPGAFlow 用项目清单描述 FPGA 工程的构建、测试和板卡部署流程。开发者和自动化工具可以从同一份清单执行任务，查看每次运行使用的输入、产物和验证结果。
 
-## 快速开始
+## 版本与主要功能
+
+[v1.2.0](CHANGELOG.md) 新增 UART 数值验收。下载已发布的安装包请访问 [GitHub Releases](https://github.com/ArthurPan2026/FPGAFlow/releases)。
+
+- 盘点工程，检查工具链，预览阶段依赖和执行计划。
+- 复用通过指纹校验的构建产物，协调跨项目工作区及共享板卡。
+- 通过 CLI 或 MCP 执行仿真、XSDB 部署和串口验收。
+
+## 系统架构
+
+![FPGAFlow 从清单到执行记录的流程](docs/figures/flow-overview.svg)
+
+## 安装
 
 环境要求：Python 3.15 及以上版本。按需安装基础包或包含 MCP 服务的扩展包：
 
@@ -13,6 +25,8 @@ python -m pip install .
 python -m pip install '.[mcp]'
 fpga-flow --version
 ```
+
+## 快速开始
 
 接入新工程时，先执行只读盘点（解析源码与压缩包结构），再生成并审查清单：
 
@@ -30,9 +44,13 @@ fpga-flow manifest-preview --project-root /path/to/project --manifest /tmp/fpga-
 fpga-flow manifest-apply --project-root /path/to/project --manifest /tmp/fpga-project.toml
 ```
 
-FPGAFlow 1.1 运行时命令读取 schema-v2 `fpga-project.toml`。旧版 0.3.1 配置可通过 `migrate-config` 一次性转换，转换过程保留本机备份并报告未映射字段。
+FPGAFlow 运行时命令读取 schema-v2 `fpga-project.toml`。旧版 0.3.1 配置可通过 `migrate-config` 一次性转换，转换过程保留本机备份并报告未映射字段。
 
-## 快速迭代
+## 构建与验证
+
+在 `amd.uart.commands` 的查询步骤中，使用 `metrics = [{ name = "errors", equals = 0 }]` 要求响应包含唯一的零错误计数。完整示例见 [UART 验收](docs/uart-validation.md)。
+
+### 快速迭代
 
 快速迭代为默认开发模式。修改声明文件前开启检查点，由 Flow 根据变更路径计算最小验证计划，并标注每个阶段的执行、缓存复用或跳过原因：
 
@@ -72,7 +90,10 @@ MCP 工具覆盖项目盘点、清单预览与应用、`doctor`、快速迭代/�
 - **Zynq JTAG 部署**：使用 XSDB Tcl 命令行工具，JTAG 阶段需声明 `xsdb` 工具链与 `amd.zynq.jtag` 执行器。
 - **Vitis 平台与软件**：平台与域管理通过项目自有脚本调用 `vitis -s <script.py>` 执行；应用构建支持基于平台导出的 CMake 工具链与 Ninja 进行增量编译；QSPI 烧录由 `program_flash` 执行器独立处理。
 
-## 文档索引
+## 文档导航
+
+- [UART 验收](docs/uart-validation.md)
+- [验证与发布检查](docs/verification.md)
 
 - [Agent 工作流说明](docs/agent-workflow.md)
 - [系统架构](docs/architecture.md)

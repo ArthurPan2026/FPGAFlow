@@ -36,4 +36,4 @@ workspace 节点有 `flow` 和 `artifact_import` 两类。前者调用项目阶�
 
 `--allow-destructive` 授权破坏性部署，`--allow-side-effects` 授权清单声明的外部副作用。UART 的 `require_command_echo` 支持全阶段和单步骤设置，响应断言从当前命令回显之后开始匹配。
 
-核心使用 Python 标准库，串口支持由可选依赖 PySerial 提供。CI 覆盖 Linux 与 Windows；当前版本的定向发布阶段和安装结果见[2026-12-03 验证记录](validation-2026-12-03-targeted-release.md)。
+核心使用 Python 标准库，串口支持由可选依赖 PySerial 提供。CI 覆盖 Linux 与 Windows。复核方法见[验证与发布检查](verification.md)。

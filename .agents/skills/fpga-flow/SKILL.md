@@ -1,10 +1,10 @@
 ---
 name: fpga-flow
-version: 1.1.0
+version: 1.2.0
 description: 使用 FPGAFlow 1.1 完成 AMD FPGA 工程的项目盘点、快速迭代、检查点回滚、稳定发布与任务交接。
 ---
 
-# FPGAFlow 1.1.0 Agent 技能指南
+# FPGAFlow 1.2.0 Agent 技能指南
 
 当工程由 `fpga-project.toml` 管理或接入新 FPGA 工程时，使用本技能配合 FPGAFlow 完成证据采集、计划生成、执行与交付记录。
 
