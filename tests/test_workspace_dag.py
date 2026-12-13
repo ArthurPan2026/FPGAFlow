@@ -146,6 +146,22 @@ needs = ["import"]
             return {"flow": {"status": "succeeded", "stages": []}}
         return WorkspaceDAG.from_file(manifest, flow_runner=fake_flow), pair
 
+    def test_import_rejects_wrong_xml_identity(self):
+        dag, _ = self._workspace()
+        dag.config.nodes["import"].raw["component_xml_path"] = (
+            "embedded-video-ip/ip_repo/panfpga/embedded_video_ip/component.xml")
+        with self.assertRaises(WorkspaceError):
+            dag.run()
+        self.assertIn("component.xml VLNV", str(dag.status()["run"]["nodes"]["import"]))
+
+    def test_archive_metadata_path_may_not_escape(self):
+        self._workspace()
+        manifest = self.consumer / "fpga-workspace.toml"
+        manifest.write_text(manifest.read_text().replace('kind = "artifact_import"',
+                            'kind = "artifact_import"\nps_metadata_path = "../bad.json"'))
+        with self.assertRaisesRegex(WorkspaceError, "unsafe archive"):
+            load_workspace(manifest)
+
     def test_workspace_loads_schema_v2_project_descriptor(self):
         from fpga_flow.intake import project_manifest_template
         project = self.root / "v2-project"

@@ -79,6 +79,8 @@ kind = flow 节点调用项目清单中已配置的 validate、build、release �
 
 kind = artifact_import 节点从前置项目的成功运行记录中找到 release_stage 产物。导入前会核对 SHA256SUMS、ZIP 内文件路径、版本、VLNV、core revision，以及 IP 与 PS 产物的来源提交。导入器拒绝绝对路径、目录穿越、重复成员和符号链接。
 
+归档目录布局不同的项目可以显式填写 `ip_metadata_path`、`ps_metadata_path` 和 `component_xml_path`。这些字段使用 ZIP 内部的完整相对路径，分别定位两份发布元数据与 IP-XACT 组件描述。显式指定组件描述时，导入器还会从 XML 读取 vendor、library、name、version 四项，逐项组成 VLNV 并与 `expected_vlnv` 比较。省略这些字段会沿用原有布局。多个依赖应各自指定独立的目标目录和锁文件。
+
 导入器先解包到目标目录旁的暂存目录，并保存现有目录快照。所有目标都准备好后才替换。任一替换失败时，导入器恢复旧目录。运行记录保存每个目标导入前后的树哈希和快照位置。
 
 ## 输入指纹与 Vivado 产物复用

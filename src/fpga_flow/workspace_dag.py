@@ -188,7 +188,8 @@ def load_workspace(path: str | Path) -> WorkspaceConfig:
     nodes = {}
     base_keys = {"name", "kind", "needs", "resources"}
     flow_keys = base_keys | {"project", "action", "stage", "suite", "target", "side_effects", "destructive", "optional"}
-    import_keys = base_keys | {"source_project", "source_node", "target_project", "release_stage",
+    archive_paths = {"ip_metadata_path", "ps_metadata_path", "component_xml_path"}
+    import_keys = base_keys | archive_paths | {"source_project", "source_node", "target_project", "release_stage",
         "expected_version", "expected_vlnv", "expected_core_revision", "ip_asset", "ps_asset",
         "ip_prefix", "ps_prefix", "ip_target", "ps_target", "dependency_name", "dependency_lock_file"}
     for index, item in enumerate(nodes_raw):
@@ -226,6 +227,13 @@ def load_workspace(path: str | Path) -> WorkspaceConfig:
                 "dependency_name", "dependency_lock_file")
             if any(not isinstance(item.get(k), str) or not item[k] for k in required):
                 raise WorkspaceError(f"node {name!r} is missing import settings")
+            for key in archive_paths.intersection(item):
+                path = item[key]
+                if not isinstance(path, str) or not path or _safe_member(path).as_posix() != path:
+                    raise WorkspaceError(f"node {name!r} has invalid {key}")
+                prefix = item["ps_prefix" if key == "ps_metadata_path" else "ip_prefix"]
+                if _safe_member(path).parts[0] != _safe_member(prefix).parts[0]:
+                    raise WorkspaceError(f"node {name!r} has mismatched archive root for {key}")
             if item["source_project"] not in projects or item["target_project"] not in projects:
                 raise WorkspaceError(f"node {name!r} references an unknown project")
             if "expected_core_revision" in item and (type(item["expected_core_revision"]) is not int or item["expected_core_revision"] < 0):
@@ -375,8 +383,9 @@ def _find_release(config: WorkspaceConfig, node: WorkspaceNode, results: Mapping
     if sums_map.get(ip.name) != ip_hash.lower() or sums_map.get(ps.name) != ps_hash.lower():
         raise WorkspaceError("SHA256SUMS does not match the IP and PS archives")
     ip_prefix = str(raw["ip_prefix"]).rstrip("/")
-    ip_meta = json.loads(_zip_bytes(ip, f"{ip_prefix}/RELEASE-METADATA.json"))
-    ps_meta = json.loads(_zip_bytes(ps, "embedded-video-ip-ps-zynq7000/RELEASE-METADATA.json"))
+    ps_root = _safe_member(str(raw["ps_prefix"])).parts[0]
+    ip_meta = json.loads(_zip_bytes(ip, raw.get("ip_metadata_path", f"{ip_prefix}/RELEASE-METADATA.json")))
+    ps_meta = json.loads(_zip_bytes(ps, raw.get("ps_metadata_path", f"{ps_root}/RELEASE-METADATA.json")))
     version, vlnv = canonical_version, str(raw["expected_vlnv"])
     if ip_meta.get("version") != version or ps_meta.get("version") != version:
         raise WorkspaceError("IP and PS versions do not match expected_version")
@@ -384,7 +393,16 @@ def _find_release(config: WorkspaceConfig, node: WorkspaceNode, results: Mapping
         raise WorkspaceError(f"unexpected IP VLNV: {ip_meta.get('vlnv')!r}")
     if ip_meta.get("source_commit") != ps_meta.get("source_commit"):
         raise WorkspaceError("IP and PS archives have different source commits")
-    component = ET.fromstring(_zip_bytes(ip, f"{ip_prefix}/ip_repo/panfpga/embedded_video_ip/component.xml"))
+    if len(vlnv.split(":")) != 4:
+        raise WorkspaceError("expected_vlnv must have four fields")
+    component_path = raw.get("component_xml_path",
+                             f"{ip_prefix}/ip_repo/panfpga/{vlnv.split(':')[-2]}/component.xml")
+    component = ET.fromstring(_zip_bytes(ip, component_path))
+    if "component_xml_path" in raw:
+        actual = ":".join(component.findtext(f"{{*}}{k}", default="")
+                          for k in ("vendor", "library", "name", "version"))
+        if actual != vlnv:
+            raise WorkspaceError(f"unexpected component.xml VLNV: {actual!r}")
     revision = next((e.text for e in component.iter() if e.tag.endswith("}coreRevision")), None)
     metadata_revision = ip_meta.get("core_revision")
     if revision is None or not revision.isdigit() or type(metadata_revision) is not int or metadata_revision != int(revision):
