@@ -4,7 +4,7 @@ FPGAFlow 用项目清单描述 FPGA 工程的构建、测试和板卡部署流�
 
 ## 版本与主要功能
 
-[v1.2.0](CHANGELOG.md) 新增 UART 数值验收。下载已发布的安装包请访问 [GitHub Releases](https://github.com/ArthurPan2026/FPGAFlow/releases)。
+[v1.3.0](CHANGELOG.md) 支持自定义 IP 发布包目录和组件身份校验。下载已发布的安装包请访问 [GitHub Releases](https://github.com/ArthurPan2026/FPGAFlow/releases)。
 
 - 盘点工程，检查工具链，预览阶段依赖和执行计划。
 - 复用通过指纹校验的构建产物，协调跨项目工作区及共享板卡。

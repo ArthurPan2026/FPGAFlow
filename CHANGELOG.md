@@ -1,5 +1,9 @@
 # 更新日志
 
+## 1.3.0
+
+工作区现在可以从不同目录结构的发布包导入硬件 IP 和配套驱动。新增 `ip_metadata_path`、`ps_metadata_path` 和 `component_xml_path`，显式指定组件描述时会校验 XML 中的 VLNV。原有 EmbeddedVideoIP 布局继续适用，新增 EmbeddedAudioIP 双包导入验证。
+
 ## 1.2.0
 
 FPGAFlow v1.2.0 增加 UART 数值验收能力。工程可以在项目清单中声明指标名称、提取规则和合格范围，并将实际测量值、比较条件及验收结果保存为结构化记录。
