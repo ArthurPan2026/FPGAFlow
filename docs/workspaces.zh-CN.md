@@ -94,9 +94,9 @@ command adapter 会收到 `FPGA_FLOW_PYTHONPATH`，指向正在运行的 FPGAFlo
 
 `mutable_inputs` 声明 Vivado 阶段会写回的工程元数据，例如 `.bd`、`.xci` 和 `.xpr`。FPGAFlow 只接受清单明确列出的文件发生变化，并按阶段结束后的内容保存指纹。空列表不进入阶段指纹，保持旧缓存兼容。Vivado 运行目录中的临时 Tcl hook 由已追踪的模板和策略生成，不作为设计源文件。
 
-GBA 的硬件指纹包含器件、板卡、顶层、Vivado 版本、设计源文件和配方版本。匹配的 DCP（Design Checkpoint，设计检查点）还要通过 SHA-256 核验。Vivado 将对应 run 的 `NEEDS_REFRESH` 设为 `false` 后，可从已完成阶段继续。
+接入工程的硬件指纹包含器件、板卡、顶层、Vivado 版本、设计源文件和配方版本。匹配的 DCP（Design Checkpoint，设计检查点）还要通过 SHA-256 核验。Vivado 将对应 run 的 `NEEDS_REFRESH` 设为 `false` 后，可从已完成阶段继续。
 
-GBA 还会检查历史的 post-route bitstream 与 XSA。只有 canonical IP 版本、core revision、RTL/XDC 文件和设计契约一致，XSA 内 bitstream 与独立文件一致，并且当前 QoR（Quality of Results，结果质量）策略重新通过所有报告门禁，才复用已签核产物。HDL、约束、IP 参数或实现配方变化时，缓存不匹配，硬件阶段重新综合和实现。
+接入工程还会检查历史的 post-route bitstream 与 XSA。只有 canonical IP 版本、core revision、RTL/XDC 文件和设计契约一致，XSA 内 bitstream 与独立文件一致，并且当前 QoR（Quality of Results，结果质量）策略重新通过所有报告门禁，才复用已签核产物。HDL、约束、IP 参数或实现配方变化时，缓存不匹配，硬件阶段重新综合和实现。
 
 QoR 策略变化会重新检查已有实现报告。策略检查通过时，流程复用已签核 bitstream；检查失败时，不生成可发布硬件产物。
 

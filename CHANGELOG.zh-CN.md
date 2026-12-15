@@ -2,6 +2,10 @@
 
 [English](CHANGELOG.md) · **简体中文**
 
+## 1.4.0
+
+新增官方 IP 目录、硬件与驱动配套下载、SHA-256 校验、离线同步、版本锁与回退。使用 `fpga-flow ip generate` 生成 Vivado 集成脚本和驱动清单。音视频适配器会检查采样率并连接监听流。现有工作区可用 `--reuse-installed` 校验并复用已安装的正式包。
+
 ## 1.3.0
 
 工作区现在可以从不同目录结构的发布包导入硬件 IP 和配套驱动。新增 `ip_metadata_path`、`ps_metadata_path` 和 `component_xml_path`，显式指定组件描述时会校验 XML 中的 VLNV。原有 EmbeddedVideoIP 布局继续适用，新增 EmbeddedAudioIP 双包导入验证。

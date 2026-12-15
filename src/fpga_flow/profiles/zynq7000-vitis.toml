@@ -106,7 +106,7 @@ timeout_seconds = 1800
 description = "运行项目 host C 回归"
 
 [stages.rtl_project]
-outputs = ["build/fpga-flow/tests/vivado-rtl/gba-zynq7020-rtl.xpr", "build/fpga-flow/tests/vivado-rtl/gba-zynq7020-rtl.srcs/sources_1/bd/zynq_gba_system/zynq_gba_system.bd"]
+outputs = ["build/fpga-flow/tests/vivado-rtl/*.xpr", "build/fpga-flow/tests/vivado-rtl/*.srcs/sources_1/bd/*/*.bd"]
 kind = "test"
 inputs = ["@project.hardware"]
 command = ["python3", "--version"]

@@ -1,0 +1,28 @@
+ip_hash = "1a245b4bddce572af2536702432ee1eaa2ce7874ee43a0355fc4516ec7653e6c"
+ps_hash = "13531e617151ad3adde797795d742cd788ced8eac8f1df15cef2e278f8c9dca9"
+name = "EmbeddedAudioIP"
+repository = "ArthurPan2026/EmbeddedAudioIP"
+version = "0.3.0"
+vivado = "2025.2.1"
+expected_vlnv = "ArthurPanFPGA:audio:embedded_audio_ip:1.0"
+expected_core_revision = 1
+ip_asset = "EmbeddedAudioIP-0.3.0-vivado-2025.2.1.zip"
+ps_asset = "EmbeddedAudioIP-PS-Zynq7000-0.3.0.zip"
+ip_prefix = "embedded-audio-ip"
+ps_prefix = "embedded-audio-ip-ps-zynq7000/Audio/Lib"
+component_xml_path = "embedded-audio-ip/ip_repo/ArthurPanFPGA/embedded_audio_ip/component.xml"
+includes = ["."]
+role = "pcm_monitor"
+rate_key = "RATE"
+pcm_port = "m_axis_pcm_monitor"
+pcm_clock = "aclk"
+
+[parameters]
+CLOCK_SOURCE = [0, 1, 2]
+RATE = [48000, 8000, 12000, 16000, 24000, 32000, 96000]
+BITS = [24, 16]
+SLOT = [32, 16]
+DEPTH = [32, 16, 64, 128, 256, 512, 1024]
+ENABLE_TX = [1, 0]
+ENABLE_RX = [1, 0]
+ENABLE_MONITOR = [1, 0]

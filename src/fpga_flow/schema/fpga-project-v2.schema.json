@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://panfpga.org/schemas/fpga-project-v2.schema.json",
+  "$id": "https://raw.githubusercontent.com/ArthurPan2026/FPGAFlow/main/src/fpga_flow/schema/fpga-project-v2.schema.json",
   "title": "FPGAFlow unified FPGA project manifest",
   "type": "object",
   "required": [

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://panfpga.org/schemas/fpga-flow-v1.schema.json",
+  "$id": "https://raw.githubusercontent.com/ArthurPan2026/FPGAFlow/main/src/fpga_flow/schema/flow-v1.schema.json",
   "title": "FPGA Flow 项目配置",
   "type": "object",
   "required": [

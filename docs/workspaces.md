@@ -81,7 +81,7 @@ FPGAFlow searches the last 500 successful runs for matching content, dependencie
 
 `mutable_inputs` lists writable Vivado metadata such as .bd, .xci and .xpr. Only listed changes are accepted. Final content enters the fingerprint. Empty lists preserve existing caches. Generated run hooks derive from tracked templates and policy.
 
-GBA includes device, board, top, Vivado version, sources and recipe revision. Check DCP SHA-256 and `NEEDS_REFRESH=false` before continuing. Reusing routed outputs requires matching canonical IP version, revision, RTL/XDC and contract, identical embedded and standalone bitstreams and passing current QoR gates. Source, constraint, IP parameter or recipe changes require rebuilding. Policy changes trigger report review. Failure blocks release.
+A consumer includes device, board, top, Vivado version, sources and recipe revision. Check DCP SHA-256 and `NEEDS_REFRESH=false` before continuing. Reusing routed outputs requires matching canonical IP version, revision, RTL/XDC and contract, identical embedded and standalone bitstreams and passing current QoR gates. Source, constraint, IP parameter or recipe changes require rebuilding. Policy changes trigger report review. Failure blocks release.
 
 ## Records and locks
 

@@ -6,7 +6,7 @@ FPGAFlow 用项目清单描述 FPGA 工程的构建、测试和板卡部署流�
 
 ## 版本与主要功能
 
-[v1.3.0](CHANGELOG.zh-CN.md) 支持自定义 IP 发布包目录和组件身份校验。下载已发布的安装包请访问 [GitHub Releases](https://github.com/ArthurPan2026/FPGAFlow/releases)。
+[v1.4.0](CHANGELOG.zh-CN.md) 支持自定义 IP 发布包目录和组件身份校验。下载已发布的安装包请访问 [GitHub Releases](https://github.com/ArthurPan2026/FPGAFlow/releases)。
 
 - 盘点工程，检查工具链，预览阶段依赖和执行计划。
 - 复用通过指纹校验的构建产物，协调跨项目工作区及共享板卡。
@@ -104,6 +104,29 @@ MCP 工具覆盖项目盘点、清单预览与应用、`doctor`、快速迭代/�
 - [跨项目工作区](docs/workspaces.zh-CN.md)
 - [Agent 技能说明](.agents/skills/fpga-flow/SKILL.md)
 - [更新日志](CHANGELOG.zh-CN.md)
+
+## 官方 IP 目录
+
+[EmbeddedAudioIP](https://github.com/ArthurPan2026/EmbeddedAudioIP) · [EmbeddedVideoIP](https://github.com/ArthurPan2026/EmbeddedVideoIP)
+
+以下命令需要 FPGAFlow 1.4.0 或更高版本。两个 IP 均可独立使用，移除其中一个参数即可单独安装。
+
+也可以将[依赖声明示例](examples/ip-catalog/fpga-ip.toml)放在工程根目录，运行 `fpga-flow ip sync`。版本和参数必须与现有锁一致。
+
+```sh
+fpga-flow ip list
+fpga-flow ip info EmbeddedVideoIP
+fpga-flow ip add EmbeddedAudioIP@0.3.0 EmbeddedVideoIP@2.0.0
+fpga-flow ip validate
+fpga-flow ip sync --offline
+fpga-flow ip generate
+```
+
+在工程根目录提交 `fpga-flow.lock` 并忽略 `.fpga-flow-ip/`。首次运行需要网络或本地包，随后可从缓存离线恢复。默认版本使用 `ArthurPanFPGA`。旧设计可以明确指定 `EmbeddedAudioIP@0.2.0` 或 `EmbeddedVideoIP@1.1.2`。从本地构建接入时，在新目录运行 `fpga-flow ip add EmbeddedAudioIP --manifest ../EmbeddedAudioIP/contracts/ip-manifest.toml --local /path/to/release --offline`。该目录应有配套硬件、驱动 ZIP 和 SHA256SUMS。自行核实本地来源。
+
+使用 `--set EmbeddedAudioIP.RATE=48000` 覆盖参数。两端必须同采样率。生成的 `.fpga-flow-ip/integrate.tcl` 在空白 Block Design 中执行，驱动清单为同目录下的 `drivers.json`。联合模板连接 PCM 和时钟，板级引脚、复位、地址及视频源由接入工程提供。用 `examples/ip-catalog/check.tcl` 对生成脚本做 Vivado 批处理检查。
+
+`ip outdated` 比较内置目录，`ip update` 要求接口身份一致，`ip rollback` 恢复上一次选择。每次更换后重新生成脚本。MCP 提供只读的 `ip_catalog` 和 `ip_validate`。已有工作区可用 `fpga-flow --workspace fpga-workspace.toml --reuse-installed plan` 预览，再以相同选项运行 `run`。只复用已安装且目录树、版本、哈希均匹配的依赖。
 
 ## 本地开发
 

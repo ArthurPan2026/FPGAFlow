@@ -2,6 +2,10 @@
 
 **English** · [简体中文](CHANGELOG.zh-CN.md)
 
+## 1.4.0
+
+FPGAFlow adds an official IP catalog, paired hardware and driver downloads, SHA-256 verification, offline sync, version locks and rollback. Generate Vivado integration Tcl and a driver manifest with `fpga-flow ip generate`. The audio and video adapters check sample rates and connect the monitor stream. Existing workspaces can verify and reuse installed releases with `--reuse-installed`.
+
 ## 1.3.0
 
 Workspaces accept custom hardware and driver archives via `ip_metadata_path`, `ps_metadata_path` and `component_xml_path`. An explicit component XML enables VLNV verification. Retained EmbeddedVideoIP defaults and tested the two EmbeddedAudioIP packages.

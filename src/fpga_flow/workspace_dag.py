@@ -374,11 +374,20 @@ def _find_release(config: WorkspaceConfig, node: WorkspaceNode, results: Mapping
     ip, ip_hash = get_output(release_asset("ip_asset"))
     ps, ps_hash = get_output(release_asset("ps_asset"))
     sums, sums_hash = get_output("SHA256SUMS")
+    return verify_release(raw, canonical_version, ip, ps, sums, stage.get("run_id"))
+
+
+def verify_release(raw: Mapping[str, Any], canonical_version: str, ip: Path, ps: Path,
+                   sums: Path, run_id: str | None = None) -> dict[str, Any]:
+    """Verify paired hardware and software archives from either import path."""
+    ip_hash, ps_hash, sums_hash = map(_sha_file, (ip, ps, sums))
     sums_map = {}
     for line in sums.read_text(encoding="ascii").splitlines():
         fields = line.split()
         if len(fields) != 2 or not re.fullmatch(r"[0-9a-fA-F]{64}", fields[0]):
             raise WorkspaceError(f"malformed SHA256SUMS line: {line!r}")
+        if fields[1] in sums_map:
+            raise WorkspaceError("duplicate SHA256SUMS entry")
         sums_map[fields[1]] = fields[0].lower()
     if sums_map.get(ip.name) != ip_hash.lower() or sums_map.get(ps.name) != ps_hash.lower():
         raise WorkspaceError("SHA256SUMS does not match the IP and PS archives")
@@ -391,12 +400,18 @@ def _find_release(config: WorkspaceConfig, node: WorkspaceNode, results: Mapping
         raise WorkspaceError("IP and PS versions do not match expected_version")
     if ip_meta.get("vlnv") != vlnv:
         raise WorkspaceError(f"unexpected IP VLNV: {ip_meta.get('vlnv')!r}")
-    if ip_meta.get("source_commit") != ps_meta.get("source_commit"):
+    if not ip_meta.get("source_commit") or ip_meta.get("source_commit") != ps_meta.get("source_commit"):
         raise WorkspaceError("IP and PS archives have different source commits")
     if len(vlnv.split(":")) != 4:
         raise WorkspaceError("expected_vlnv must have four fields")
-    component_path = raw.get("component_xml_path",
-                             f"{ip_prefix}/ip_repo/panfpga/{vlnv.split(':')[-2]}/component.xml")
+    component_path = raw.get("component_xml_path")
+    if not component_path:
+        candidates = [info.filename for info in _zip_infos(ip)
+                      if info.filename.startswith(ip_prefix + "/ip_repo/")
+                      and info.filename.endswith("/" + vlnv.split(":")[2] + "/component.xml")]
+        if len(candidates) != 1:
+            raise WorkspaceError("set component_xml_path to select a unique IP component")
+        component_path = candidates[0]
     component = ET.fromstring(_zip_bytes(ip, component_path))
     if "component_xml_path" in raw:
         actual = ":".join(component.findtext(f"{{*}}{k}", default="")
@@ -416,7 +431,7 @@ def _find_release(config: WorkspaceConfig, node: WorkspaceNode, results: Mapping
         raise WorkspaceError("release metadata has no canonical source hash")
     _zip_infos(ip)
     _zip_infos(ps)
-    return {"release_stage_run_id": stage.get("run_id"),
+    return {"release_stage_run_id": run_id,
         "ip": {"path": ip, "filename": ip.name, "sha256": ip_hash, "metadata": ip_meta, "prefix": ip_prefix},
         "ps": {"path": ps, "filename": ps.name, "sha256": ps_hash, "metadata": ps_meta,
                "prefix": str(raw["ps_prefix"]).rstrip("/")},
@@ -439,7 +454,53 @@ class WorkspaceDAG:
                 "manifest_sha256": _sha_file(p.manifest), "project_id": p.descriptor.project_id}
                 for name, p in self.config.projects.items()}}
 
-    def plan(self) -> dict[str, Any]:
+    def pinned_imports(self):
+        """Reuse only exact, already installed official pairs, including both tree digests."""
+        from .ip_manager import releases
+        specs = releases().values()
+        reused = {}
+        for item in self.config.nodes.values():
+            if item.kind != "artifact_import":
+                continue
+            raw = item.raw
+            src = self.config.nodes[raw["source_node"]]
+            if src.kind != "flow" or src.raw.get("stage") != "release" or src.raw.get("action") != "build":
+                raise WorkspaceError("pinned reuse requires a release build predecessor")
+            if src.raw.get("project") != raw["source_project"] or src.name not in item.needs:
+                raise WorkspaceError("inconsistent release dependency")
+            if any(src.name in other.needs and other.kind != "artifact_import"
+                   for other in self.config.nodes.values()):
+                raise WorkspaceError("release has non-import consumers")
+            candidates = [spec for spec in specs if spec["expected_vlnv"] == raw["expected_vlnv"]
+                          and spec["version"] == raw.get("expected_version")]
+            if len(candidates) != 1:
+                raise WorkspaceError("No matching official release")
+            spec = candidates[0]
+            root = self.config.projects[raw["target_project"]].descriptor.root
+            lock = json.loads(_safe_target(root, raw["dependency_lock_file"]).read_text(encoding="utf-8"))
+            for key, value in (("version", spec["version"]), ("vlnv", spec["expected_vlnv"]),
+                               ("core_revision", spec["expected_core_revision"]),
+                               ("dependency", raw["dependency_name"]), ("vivado_version", spec["vivado"])):
+                if lock.get(key) != value:
+                    raise WorkspaceError(f"pinned dependency mismatch: {key}")
+            if raw.get("expected_core_revision", lock["core_revision"]) != lock["core_revision"]:
+                raise WorkspaceError("pinned revision mismatch")
+            for kind in ("ip", "ps"):
+                archive = lock[kind + "_archive"]
+                target = raw[kind + "_target"]
+                if (archive["sha256"] != spec[kind + "_hash"] or archive["filename"] != spec[kind + "_asset"]
+                        or raw[kind + "_asset"].replace("{package_version}", lock["version"]) != archive["filename"]
+                        or raw[kind + "_prefix"] != spec[kind + "_prefix"]
+                        or tree_hash(_safe_target(root, target)) != lock["installed_trees"].get(target)):
+                    raise WorkspaceError(f"pinned package differs: {target}")
+            reused[src.name] = {"catalog": spec["name"], "version": spec["version"]}
+            reused[item.name] = {"dependency_lock": lock, "source_node": src.name}
+        if not reused:
+            raise WorkspaceError("No installed official pairs to reuse")
+        return reused
+
+    def plan(self, *, pinned=False) -> dict[str, Any]:
+        reused = self.pinned_imports() if pinned else {}
         nodes = []
         for name in self.config.order:
             node = self.config.nodes[name]
@@ -452,6 +513,8 @@ class WorkspaceDAG:
             else:
                 item.update({key: node.raw.get(key) for key in ("source_project", "source_node", "target_project",
                     "expected_version", "expected_vlnv")})
+            if name in reused:
+                item["default_action"] = "reuse-installed"
             nodes.append(item)
         return {"status": "ready", "workspace": self.config.workspace_id, "manifest": str(self.config.path),
             "output_dir": str(self.config.output_dir), "fingerprints": self._fingerprints(),
@@ -697,7 +760,8 @@ class WorkspaceDAG:
 
     def run(self, *, force: bool = False, include_optional: bool = False,
             allow_side_effects: bool = False, allow_destructive: bool = False,
-            wait_lock: bool = False) -> dict[str, Any]:
+            wait_lock: bool = False, pinned: bool = False) -> dict[str, Any]:
+        reused = self.pinned_imports() if pinned else {}
         self.config.output_dir.mkdir(parents=True, exist_ok=True)
         outer = ProjectRunLock(self.config.output_dir / "workspace.lock", action="workspace-run", wait=wait_lock)
         try: outer.__enter__()
@@ -724,6 +788,12 @@ class WorkspaceDAG:
                            if record["nodes"].get(dep, {}).get("status") not in {"succeeded", "skipped"}]
                 if blocked:
                     record["nodes"][name] = {"status": "blocked", "blocked_by": blocked}
+                    _atomic_json(run_dir / "run.json", record)
+                    continue
+                if name in reused:
+                    results[name] = reused[name]
+                    record["nodes"][name] = {"status": "skipped", "kind": node.kind,
+                        "reason": "verified installed catalog pair", **reused[name]}
                     _atomic_json(run_dir / "run.json", record)
                     continue
                 if node.raw.get("optional") and not include_optional:

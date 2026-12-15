@@ -54,6 +54,21 @@ def create_server(config_path: str | Path):
     )
 
     @server.tool()
+    def ip_catalog() -> str:
+        """List pinned IP pairs and their supported parameters."""
+        from .ip_manager import catalog
+        return _json(catalog())
+
+    @server.tool()
+    def ip_validate() -> str:
+        """Check installed IP and driver trees against this project's lock."""
+        from .ip_manager import load_lock, validate
+        entries = load_lock(project_config.parent)["packages"]
+        if not entries:
+            raise ValueError("No locked packages")
+        return _json(validate(project_config.parent, entries))
+
+    @server.tool()
     def inspect_project(source: str, include_manifest_proposal: bool = False,
                         project_id: str | None = None) -> str:
         """Read-only inspect a project directory or ZIP; never executes project scripts."""

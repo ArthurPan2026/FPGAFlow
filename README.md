@@ -6,7 +6,7 @@ FPGAFlow runs FPGA builds, tests and board deployments from a project manifest. 
 
 ## Features and version
 
-[v1.3.0](CHANGELOG.md) supports custom archive layouts and checks IP component identity. Download packages from [GitHub Releases](https://github.com/ArthurPan2026/FPGAFlow/releases).
+[v1.4.0](CHANGELOG.md) supports custom archive layouts and checks IP component identity. Download packages from [GitHub Releases](https://github.com/ArthurPan2026/FPGAFlow/releases).
 
 - Inventory existing projects, locate tools and preview stage dependencies.
 - Verify cached outputs, import shared IP across projects and lock shared boards.
@@ -88,6 +88,29 @@ Use `xsdb` with `amd.zynq.jtag`. Manage Vitis platforms and domains in project-o
 ## Documentation
 
 [UART](docs/uart-validation.md) · [Verification](docs/verification.md) · [Agent workflow](docs/agent-workflow.md) · [Architecture](docs/architecture.md) · [Workspaces](docs/workspaces.md) · [Agent skill](.agents/skills/fpga-flow/SKILL.md) · [Changelog](CHANGELOG.md)
+
+## Official IP catalog
+
+[EmbeddedAudioIP](https://github.com/ArthurPan2026/EmbeddedAudioIP) · [EmbeddedVideoIP](https://github.com/ArthurPan2026/EmbeddedVideoIP)
+
+Use FPGAFlow 1.4.0 or later. Omit either package for a standalone installation.
+
+Alternatively, place the [dependency manifest](examples/ip-catalog/fpga-ip.toml) in the project root and run `fpga-flow ip sync`. Existing locked versions and settings must agree.
+
+```sh
+fpga-flow ip list
+fpga-flow ip info EmbeddedVideoIP
+fpga-flow ip add EmbeddedAudioIP@0.3.0 EmbeddedVideoIP@2.0.0
+fpga-flow ip validate
+fpga-flow ip sync --offline
+fpga-flow ip generate
+```
+
+Commit `fpga-flow.lock` and ignore `.fpga-flow-ip/`. Prime the cache online or from local archives before offline sync. Default releases use `ArthurPanFPGA`. Pin `EmbeddedAudioIP@0.2.0` or `EmbeddedVideoIP@1.1.2` for legacy designs. To use a trusted local build in a fresh directory run `fpga-flow ip add EmbeddedAudioIP --manifest ../EmbeddedAudioIP/contracts/ip-manifest.toml --local /path/to/release --offline`. Provide paired ZIPs and SHA256SUMS.
+
+Override settings with `--set EmbeddedAudioIP.RATE=48000`. Both endpoints must agree. Source `.fpga-flow-ip/integrate.tcl` in an empty block design and read the adjacent `drivers.json`. The joint template connects PCM and its clock. Supply board pins, reset, addresses and video externally. Run `examples/ip-catalog/check.tcl` in batch with the generated script and a fresh output directory.
+
+Use `ip outdated` to compare catalog versions, `ip update` for compatible replacements and `ip rollback` to restore the prior selection. Regenerate after changes. MCP exposes read-only `ip_catalog` and `ip_validate`. Preview existing workspaces with `fpga-flow --workspace fpga-workspace.toml --reuse-installed plan` and use the same option with `run`. Reuse requires exact installed trees, versions and hashes.
 
 ## Development
 

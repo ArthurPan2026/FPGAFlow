@@ -1,0 +1,28 @@
+ip_hash = "6877899b96bbc7350c0aa70c3459ef4e6fb789b4dd65728fc6735889d27a51cc"
+ps_hash = "a217ccf243ab7c3d4ade2657de990cee9b82a6adf1071d6979381f3e1beb0568"
+name = "EmbeddedVideoIP"
+repository = "ArthurPan2026/EmbeddedVideoIP"
+version = "1.1.2"
+vivado = "2025.2.1"
+expected_vlnv = "panfpga.org:video:embedded_video_ip:2.0"
+expected_core_revision = 5
+ip_asset = "EmbeddedVideoIP-1.1.2-vivado-2025.2.1.zip"
+ps_asset = "EmbeddedVideoIP-PS-Zynq7000-1.1.2.zip"
+ip_prefix = "embedded-video-ip"
+ps_prefix = "embedded-video-ip-ps-zynq7000/Video/Lib"
+component_xml_path = "embedded-video-ip/ip_repo/panfpga/embedded_video_ip/component.xml"
+includes = ["Inc", "XilinxZynq7000"]
+role = "pcm_sink"
+rate_key = "AUDIO_SAMPLE_RATE_HZ"
+pcm_port = "s_axis_audio_pcm"
+pcm_clock = "audio_pcm_clk"
+
+[parameters]
+ENABLE_720P60 = [0, 1]
+ENABLE_1080P30 = [0, 1]
+ENABLE_1080P60 = [0, 1]
+DVI_ONLY = [0, 1]
+ENABLE_HDMI_AUDIO = [1, 0]
+AUDIO_SAMPLE_RATE_HZ = [48000, 32000, 44100, 96000, 192000]
+COLORIMETRY = [0, 1]
+YCC_RANGE = [0, 1]

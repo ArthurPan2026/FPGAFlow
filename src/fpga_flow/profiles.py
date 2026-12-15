@@ -68,7 +68,8 @@ def load_project_profile(project: ProjectDescriptor) -> dict[str, Any]:
         raw = tomllib.loads(profile_path.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise ProjectError(f"cannot load built-in profile {project.profile!r}: {exc}") from exc
-    raw = deepcopy(raw)
+    raw = _replace_string_token(deepcopy(raw), "{project_name}", project.name)
+    raw = _replace_string_token(raw, "{vivado}", project.tool_versions.get("vivado", "2025.2.1"))
     package_version = project.package_version
     if package_version is None and project.dependencies:
         package_version = next(iter(project.dependencies.values()))["version"]

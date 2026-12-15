@@ -36,11 +36,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("--config", default=None, help="兼容模式的完整 Flow profile 文件")
     parser.add_argument("--project", default=None, help="声明式 FPGA 项目清单")
+    parser.add_argument("--reuse-installed", action="store_true", help="Verify and reuse installed catalog pairs")
     parser.add_argument("--workspace", default=None, help="跨项目 fpga-workspace.toml 清单")
     parser.add_argument("--json", dest="json_output", action="store_true", help="输出机器可读 JSON")
     parser.add_argument("--details", action="store_true",
                         help="完整展开输入、输出和证据哈希；默认只返回数量")
     subparsers = parser.add_subparsers(dest="action", required=True, parser_class=ChineseArgumentParser)
+    from .ip_manager import parse_args as add_ip_commands
+    add_ip_commands(subparsers)
 
     def common(sub: argparse.ArgumentParser) -> None:
         sub._positionals.title = "位置参数"
@@ -573,6 +576,20 @@ def _pre_engine_action(args: argparse.Namespace) -> int | None:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.reuse_installed and (not args.workspace or args.action not in {"plan", "run"}):
+        parser.error("--reuse-installed requires a workspace plan or run")
+    if args.action == "ip":
+        import zipfile
+        import xml.etree.ElementTree as ET
+        from .ip_manager import execute
+        from .locking import RunLockError
+        try:
+            result = execute(args)
+        except (OSError, ValueError, KeyError, TypeError, RunLockError, zipfile.BadZipFile, ET.ParseError) as exc:
+            print(json.dumps({"status": "failed", "error": str(exc)}, ensure_ascii=False))
+            return 1
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
     workspace_path = getattr(args, "workspace", None)
     as_json = bool(getattr(args, "json_output", False))
     if workspace_path:
@@ -584,13 +601,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             from .workspace_dag import WorkspaceDAG
             workspace = WorkspaceDAG.from_file(workspace_path)
             if args.action == "plan":
-                result = workspace.plan()
+                result = workspace.plan(pinned=args.reuse_installed)
             elif args.action == "status":
                 result = workspace.status()
             elif args.action == "history":
                 result = workspace.history(limit=args.limit)
             else:
-                result = workspace.run(force=args.force, include_optional=args.include_optional,
+                result = workspace.run(force=args.force, pinned=args.reuse_installed, include_optional=args.include_optional,
                                       allow_side_effects=args.allow_side_effects,
                                       allow_destructive=args.allow_destructive, wait_lock=args.wait_lock)
             print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
