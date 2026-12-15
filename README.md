@@ -1,22 +1,24 @@
 # FPGAFlow
 
-FPGAFlow 用项目清单描述 FPGA 工程的构建、测试和板卡部署流程。开发者和自动化工具可以从同一份清单执行任务，查看每次运行使用的输入、产物和验证结果。
+**English** · [简体中文](README.zh-CN.md)
 
-## 版本与主要功能
+FPGAFlow runs FPGA builds, tests and board deployments from a project manifest. Developers and automation share a dependency graph and can trace each run to its inputs, outputs and verification results.
 
-[v1.3.0](CHANGELOG.md) 支持自定义 IP 发布包目录和组件身份校验。下载已发布的安装包请访问 [GitHub Releases](https://github.com/ArthurPan2026/FPGAFlow/releases)。
+## Features and version
 
-- 盘点工程，检查工具链，预览阶段依赖和执行计划。
-- 复用通过指纹校验的构建产物，协调跨项目工作区及共享板卡。
-- 通过 CLI 或 MCP 执行仿真、XSDB 部署和串口验收。
+[v1.3.0](CHANGELOG.md) supports custom archive layouts and checks IP component identity. Download packages from [GitHub Releases](https://github.com/ArthurPan2026/FPGAFlow/releases).
 
-## 系统架构
+- Inventory existing projects, locate tools and preview stage dependencies.
+- Verify cached outputs, import shared IP across projects and lock shared boards.
+- Run simulations, XSDB deployment and UART checks from the CLI or MCP.
 
-![FPGAFlow 从清单到执行记录的流程](docs/figures/flow-overview.svg)
+![Execution from manifests to recorded evidence](docs/figures/flow-overview.svg)
 
-## 安装
+[Architecture and editable diagrams](docs/architecture.md)
 
-环境要求：Python 3.15 及以上版本。按需安装基础包或包含 MCP 服务的扩展包：
+## Install
+
+Use Python 3.15 or later. Choose the base package or the MCP extra.
 
 ```sh
 python3.15 -m venv .venv
@@ -26,9 +28,9 @@ python -m pip install '.[mcp]'
 fpga-flow --version
 ```
 
-## 快速开始
+## Quick start
 
-接入新工程时，先执行只读盘点（解析源码与压缩包结构），再生成并审查清单：
+Inspect sources or a ZIP without changing the project. Use migration for an existing legacy configuration. Run doctor and plan against the reviewed project manifest.
 
 ```sh
 fpga-flow inspect /path/to/project --make-manifest
@@ -37,77 +39,61 @@ fpga-flow --project /path/to/project/fpga-project.toml doctor
 fpga-flow --project /path/to/project/fpga-project.toml plan
 ```
 
-预览并应用生成的 schema-v2 清单：
+Preview the schema-v2 manifest before applying it.
 
 ```sh
 fpga-flow manifest-preview --project-root /path/to/project --manifest /tmp/fpga-project.toml
 fpga-flow manifest-apply --project-root /path/to/project --manifest /tmp/fpga-project.toml
 ```
 
-FPGAFlow 运行时命令读取 schema-v2 `fpga-project.toml`。旧版 0.3.1 配置可通过 `migrate-config` 一次性转换，转换过程保留本机备份并报告未映射字段。
+Runtime commands read schema-v2 `fpga-project.toml`. Migration from 0.3.1 preserves a local backup and reports unmapped fields.
 
-## 构建与验证
+## Build and verify
 
-在 `amd.uart.commands` 的查询步骤中，使用 `metrics = [{ name = "errors", equals = 0 }]` 要求响应包含唯一的零错误计数。完整示例见 [UART 验收](docs/uart-validation.md)。
+For `amd.uart.commands`, require a unique zero error count with `metrics = [{ name = "errors", equals = 0 }]`. See [UART validation](docs/uart-validation.md).
 
-### 快速迭代
-
-快速迭代为默认开发模式。修改声明文件前开启检查点，由 Flow 根据变更路径计算最小验证计划，并标注每个阶段的执行、缓存复用或跳过原因：
+Start a checkpoint before editing declared files. The default fast plan maps changes to tests and explains which stages run, reuse artifacts or skip. Mark a checkpoint passed only after the run succeeds.
 
 ```sh
-fpga-flow --project fpga-project.toml task-start --goal "实现目标功能"
+fpga-flow --project fpga-project.toml task-start --goal "Implement the feature"
 fpga-flow --project fpga-project.toml checkpoint-begin --label "iteration 1" --paths src/top.v fpga-project.toml
-fpga-flow --project fpga-project.toml fast-plan --base-revision HEAD~1 --rationale "RTL 与定向仿真"
+fpga-flow --project fpga-project.toml fast-plan --base-revision HEAD~1 --rationale "RTL and targeted simulation"
 fpga-flow --project fpga-project.toml fast-run --plan-id <plan-id>
 fpga-flow --project fpga-project.toml checkpoint-complete --checkpoint-id <id> --passed --run-id <run-id>
 ```
 
-回滚按路径范围执行，仅还原检查点记录的变更；若文件存在后续人工修改，则保留为冲突项并提示。运行日志与产物均保留在运行目录中。
+Rollback restores only checkpoint paths, preserving subsequent manual changes as conflicts. Logs and artifacts remain in the run directory.
 
-## 稳定发布
+## Release
 
-稳定发布基于审查通过的发布计划与指定版本号执行，运行项目必选门禁与所选可选套件，并将源码身份、工具链版本、目标板、门禁状态、产物哈希及本地交付包写入 `delivery.json`：
+Use a reviewed plan and an explicit project version. Required gates and selected suites run before delivery. `delivery.json` records source identity, tool versions, target, results, hashes and local package.
 
 ```sh
 fpga-flow --project fpga-project.toml release-plan --version 1.2.0
 fpga-flow --project fpga-project.toml release-run --plan-id <plan-id>
 ```
 
-## MCP 与 AMD 工具集成
+## MCP and AMD tools
 
-针对指定工程启动基于 stdio 的 MCP 服务：
+Start the stdio server for a project.
 
 ```sh
 fpga-flow --project /path/to/project/fpga-project.toml mcp
 ```
 
-MCP 工具覆盖项目盘点、清单预览与应用、`doctor`、快速迭代/发布计划与执行、状态历史、检查点回滚、任务交接、AMD 文档检索、只读 Vivado 诊断桥接，以及通过固定 `open_project -read_only` 查询 Vivado 源码与约束编译顺序（`vivado-project-files`）。Windows 客户端可通过 SSH 隧道调用 Linux 构建主机上的 `fpga-flow mcp`。
+MCP supports inventory, manifest review and apply, doctor, iteration and release, status, history, rollback, handoff, AMD document search and read-only Vivado diagnostics. `vivado-project-files` uses `open_project -read_only` for compilation order. A Windows client can start the Linux server over SSH. Configure paths and forwarding in [fpga-flow.local.toml](docs/fpga-flow.local.toml.example).
 
-本地工具链路径与转发服务在 `fpga-flow.local.toml` 中配置，格式见 [配置示例](docs/fpga-flow.local.toml.example)。
+Use `xsdb` with `amd.zynq.jtag`. Manage Vitis platforms and domains in project-owned `vitis -s <script.py>` scripts. Export the platform toolchain for incremental CMake/Ninja builds. A separate `program_flash` provider handles QSPI.
 
-## AMD 软件构建与 JTAG 部署
+## Documentation
 
-- **Zynq JTAG 部署**：使用 XSDB Tcl 命令行工具，JTAG 阶段需声明 `xsdb` 工具链与 `amd.zynq.jtag` 执行器。
-- **Vitis 平台与软件**：平台与域管理通过项目自有脚本调用 `vitis -s <script.py>` 执行；应用构建支持基于平台导出的 CMake 工具链与 Ninja 进行增量编译；QSPI 烧录由 `program_flash` 执行器独立处理。
+[UART](docs/uart-validation.md) · [Verification](docs/verification.md) · [Agent workflow](docs/agent-workflow.md) · [Architecture](docs/architecture.md) · [Workspaces](docs/workspaces.md) · [Agent skill](.agents/skills/fpga-flow/SKILL.md) · [Changelog](CHANGELOG.md)
 
-## 文档导航
-
-- [UART 验收](docs/uart-validation.md)
-- [验证与发布检查](docs/verification.md)
-
-- [Agent 工作流说明](docs/agent-workflow.md)
-- [系统架构](docs/architecture.md)
-- [跨项目工作区](docs/workspaces.md)
-- [Agent 技能说明](.agents/skills/fpga-flow/SKILL.md)
-- [更新日志](CHANGELOG.md)
-
-## 本地开发
+## Development
 
 ```sh
 PYTHONPATH=src python3.15 -m unittest discover -s tests -v
 python3.15 -m build
 ```
 
-## 许可
-
-本项目采用 Apache-2.0 许可证，详见 [LICENSE](LICENSE)。
+Licensed under [Apache-2.0](LICENSE).

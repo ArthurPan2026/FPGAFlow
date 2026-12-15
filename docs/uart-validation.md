@@ -1,6 +1,8 @@
-# UART 验收
+# UART validation
 
-安装 uart 扩展并在本机配置串口和波特率。项目的 `amd.uart.commands` 阶段以步骤为单位发送命令。以下片段放在已有 measure 阶段中，设备收到 measure 10 后应先输出 MEASURE_START，再输出独立结果行和提示符。
+**English** · [简体中文](uart-validation.zh-CN.md)
+
+Install the uart extra and configure port and baud locally. Add this step to an existing `amd.uart.commands` measure stage. Expect MEASURE_START, a separate result line and a prompt.
 
 ```toml
 [[validation.stages.measure.options.steps]]
@@ -15,23 +17,23 @@ metrics = [
 ]
 ```
 
-例如 `MEASURE_RESULT throughput=101.5 error_rate=0.009 errors=0` 通过。error_rate 等于 0.01 时失败。
+`MEASURE_RESULT throughput=101.5 error_rate=0.009 errors=0` passes. An error_rate of exactly 0.01 fails.
 
-## 提取与比较
+## Extraction and comparison
 
-默认提取完整的 name=value 字段。自定义 pattern 只能有一个捕获组，必须命名为 value，例如 `pattern = 'rate: (?P<value>[0-9.]+) Hz'`。每项只允许匹配一次。使用十进制整数或小数，不接受指数、NaN、Inf、单位后缀及空值。多个指标必须全部成立。
+Each metric must match exactly once. The default matches a complete name=value field. Custom patterns require one capture named value, for example `pattern = 'rate: (?P<value>[0-9.]+) Hz'`. Use decimal integers or fractions. Empty values, units, exponents, NaN and Inf fail.
 
-| 条件 | 含义 |
+| Key | Rule |
 |---|---|
-| min、max | 包含边界 |
-| min_exclusive、max_exclusive | 排除边界 |
-| equals | 精确相等，单独使用 |
+| min, max | Inclusive |
+| min_exclusive, max_exclusive | Exclusive |
+| equals | Exact, used alone |
 
-同侧上下限不能重复指定。空范围、缺少比较条件、重复名称及非法字段在打开串口前报错。响应按 Decimal 比较，配置阈值先由 TOML 解析。需要极高精度时建议使用整数计量单位。
+Duplicate bounds on one side, empty ranges, missing comparisons, duplicate names and unknown fields fail before opening the port. Responses use Decimal. TOML parses limits first, so prefer integer units for high precision.
 
-## 响应与等待
+## Response boundaries and polling
 
-expect、reject 使用正则，expect_text、reject_text 使用字面文本，可与 metrics 组合。指定 start_regex 和 result_regex 时，要求本次响应中存在唯一的开始标记及其后的唯一结果。配置与设备一致的 prompt_regex，保留命令回显检查。回显易被异步日志打断时，可为该步关闭 require_command_echo，并使用明确的开始和结果标记。
+Combine regex `expect` and `reject` or literal `expect_text` and `reject_text` with metrics. Use `start_regex` and `result_regex` for a unique start followed by one result. Set `prompt_regex` and retain command echo checks. If asynchronous logs interrupt echoes, disable `require_command_echo` only for that step and use explicit markers.
 
 ```toml
 [[validation.stages.measure.options.steps]]
@@ -42,8 +44,8 @@ expect = ["state="]
 poll_until = 'state=ready\b'
 ```
 
-仅轮询可重复的状态查询。expect 要兼容等待中的正常响应。达到时限仍未满足条件则失败。不要轮询复位、写入或启动测量等有副作用的命令。
+Poll only repeatable state queries. Allow normal intermediate responses in expect. Timeout fails the step. Never poll writes, resets or measurement triggers.
 
-## 证据
+## Evidence
 
-检查运行目录中的 metrics.json。steps 包含命令、结果文本、指标值、限制、判定和错误信息。排查超时时同时查看阶段结果和串口日志。配置属于阶段输入，变更阈值后重新验证。原有纯文本步骤可继续使用，新增字段要求 FPGAFlow v1.2.0。
+In `metrics.json`, steps record commands, result text, values, limits, verdicts and errors. Check stage results and serial logs for timeouts. Threshold changes invalidate prior acceptance. Text-only steps remain compatible. New fields require v1.2.0.
