@@ -2,6 +2,10 @@
 
 **English** · [简体中文](CHANGELOG.zh-CN.md)
 
+## 1.4.1
+
+The official catalog now pins EmbeddedVideoIP 2.1.0. Generated Tcl and driver manifests distinguish video and PCM sources from sinks. TX connects a rate-matched audio monitor. RX keeps both outputs independent. DVI disables audio first. Legacy video entries have been removed. Regenerate integrations with the new manifest.
+
 ## 1.4.0
 
 FPGAFlow adds an official IP catalog, paired hardware and driver downloads, SHA-256 verification, offline sync, version locks and rollback. Generate Vivado integration Tcl and a driver manifest with `fpga-flow ip generate`. The audio and video adapters check sample rates and connect the monitor stream. Existing workspaces can verify and reuse installed releases with `--reuse-installed`.

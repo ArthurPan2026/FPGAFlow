@@ -3,5 +3,5 @@ version = "0.3.0"
 parameters = { RATE = 48000, BITS = 24, SLOT = 32 }
 
 [dependencies.EmbeddedVideoIP]
-version = "2.0.0"
-parameters = { AUDIO_SAMPLE_RATE_HZ = 48000, ENABLE_HDMI_AUDIO = 1 }
+version = "2.1.0"
+parameters = { DIRECTION = 0, SUPPORTED_VICS = 511, AUDIO_SAMPLE_RATE_HZ = 48000, ENABLE_HDMI_AUDIO = 1 }

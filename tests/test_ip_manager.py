@@ -94,6 +94,26 @@ WIDTH = [8, 16]
             self.install(32)
         self.assertFalse((self.root / 'fpga-flow.lock').exists())
 
+    def test_receiver_is_an_independent_source(self):
+        from fpga_flow import pcm_adapter
+        entries = {k: dict(spec=v, settings=ip.options(v, {})) for k, v in ip.catalog().items()}
+        video = entries["EmbeddedVideoIP"]
+        spec = video["spec"]
+        self.assertEqual(spec["version"], "2.1.0")
+        self.assertEqual(set(spec["parameters"]["SUPPORTED_VICS"]), set(range(1, 512, 2)))
+        video["settings"]["DIRECTION"] = 1
+        entries["EmbeddedAudioIP"]["settings"]["RATE"] = 96000
+        ip.validate_set(entries)
+        self.assertEqual(pcm_adapter.endpoint(spec, video["settings"])["role"], "pcm_source")
+        lines = []
+        pcm_adapter.connect({"pcm_source": (), "pcm_monitor": ()}, lines)
+        self.assertEqual(lines, [])
+        for override in ({"SUPPORTED_VICS": 2}, {"SUPPORTED_VICS": 513}, {"SUPPORTED_VICS": 1},
+                         {"DIRECTION": 2}, {"DVI_ONLY": 1}, {"AUDIO_SAMPLE_RATE_HZ": 32000}):
+            with self.subTest(override=override), self.assertRaises(ValueError):
+                video["settings"] = ip.options(spec, dict(DIRECTION=1) | override)
+                ip.validate_set(entries)
+
     def test_official_pair(self):
         entries = {k: dict(spec=v, settings=ip.options(v, {})) for k, v in ip.catalog().items()}
         ip.validate_set(entries)

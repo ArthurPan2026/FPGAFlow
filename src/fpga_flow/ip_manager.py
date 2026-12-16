@@ -257,6 +257,7 @@ def apply(root, action, requests=(), *, offline=False, custom=None, local=None, 
         return result
 
 def integration(root, entries):
+    from . import pcm_adapter
     validate(root, entries)
     require(entries, "No locked packages")
     lines = ["set base [file dirname [file normalize [info script]]]",
@@ -277,23 +278,35 @@ def integration(root, entries):
         cell = "flow_ip_" + str(index)
         cells.append(f"create_bd_cell -type ip -vlnv {vlnv} {cell}")
         if values:
-            props = " ".join(f"CONFIG.{key} {{{value}}}" for key, value in sorted(values.items()))
+            props = " ".join(f"CONFIG.{key} {{{value}}}" for key, value in sorted(values.items())
+                             if not ("receiver" in spec and key == "DVI_ONLY" and value))
             cells.append(f"set_property -dict [list {props}] [get_bd_cells {cell}]")
-        role = spec.get("role")
-        if role in ("pcm_monitor", "pcm_sink"):
+            if "receiver" in spec and values["DVI_ONLY"]:
+                # Set the audio flag before DVI disables that XGUI control.
+                cells.append(f"set_property CONFIG.DVI_ONLY 1 [get_bd_cells {cell}]")
+        endpoint = pcm_adapter.endpoint(spec, values)
+        role = endpoint.get("role")
+        if role in ("pcm_monitor", "pcm_sink", "pcm_source"):
             require(role not in ports, "Ambiguous PCM connection")
-            port = spec["pcm_port"]
+            port = endpoint["pcm_port"]
             require(re.fullmatch(r"\w+", port), "Invalid PCM port")
-            clock = spec["pcm_clock"]
+            clock = endpoint["pcm_clock"]
             require(re.fullmatch(r"\w+", clock), "Invalid PCM clock")
             ports[role] = (cell, port, clock)
         drivers[name] = {"cell": cell, "vlnv": vlnv,
                          "includes": [(folder / "ps" / p).relative_to(root).as_posix()
                                       for p in spec.get("includes", [])],
                          "sources": sorted(p.relative_to(root).as_posix() for p in (folder / "ps").rglob("*.c"))}
+        if "receiver" in spec:
+            enabled = bool(values["ENABLE_HDMI_AUDIO"] and not values["DVI_ONLY"])
+            drivers[name]["interfaces"] = {
+                "direction": "rx" if values["DIRECTION"] else "tx",
+                "video": {k: endpoint[k] for k in ("video_port", "video_role", "video_clock", "ref_clock_hz")},
+                "pcm": dict(role=role, port=port, clock=clock,
+                            rate_hz=None if values["DIRECTION"] else values["AUDIO_SAMPLE_RATE_HZ"]) if enabled else None,
+            }
     lines.extend(["set_property ip_repo_paths [lsort -unique $repos] [current_project]",
                   "update_ip_catalog", *cells])
-    from . import pcm_adapter
     pcm_adapter.connect(ports, lines)
     lines.append("save_bd_design")
     return "\n".join(lines) + "\n", drivers

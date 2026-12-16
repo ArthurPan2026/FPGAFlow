@@ -6,11 +6,22 @@ def require(value, message):
         raise ValueError(message)
 
 
+def endpoint(spec, cfg):
+    if "receiver" not in spec:
+        return spec
+    require(not (cfg["DVI_ONLY"] and cfg["ENABLE_HDMI_AUDIO"]), "DVI excludes HDMI audio")
+    if cfg["DIRECTION"] == 1:
+        require(cfg["SUPPORTED_VICS"] == 511, "SUPPORTED_VICS is TX only")
+        require(cfg["AUDIO_SAMPLE_RATE_HZ"] == 48000, "RX rate follows the input")
+        return spec["receiver"]
+    return spec
+
+
 def validate(entries):
     rates = {}
     for item in entries.values():
         spec, cfg = item["spec"], item["settings"]
-        role = spec.get("role")
+        role = endpoint(spec, cfg).get("role")
         if role == "pcm_monitor":
             require(cfg["BITS"] <= cfg["SLOT"], "Word exceeds slot width")
         if role in ("pcm_monitor", "pcm_sink"):
@@ -22,12 +33,12 @@ def validate(entries):
             cfg = item["settings"]
             if item["spec"].get("role") == "pcm_monitor":
                 require(cfg["ENABLE_MONITOR"] and cfg["ENABLE_TX"], "Enable TX and monitor")
-            if item["spec"].get("role") == "pcm_sink":
+            if endpoint(item["spec"], cfg).get("role") == "pcm_sink":
                 require(not cfg["DVI_ONLY"] and cfg["ENABLE_HDMI_AUDIO"], "HDMI audio required")
 
 
 def connect(ports, lines):
-    if len(ports) == 2:
+    if "pcm_monitor" in ports and "pcm_sink" in ports:
         src, tx, src_clk = ports["pcm_monitor"]
         dst, rx, dst_clk = ports["pcm_sink"]
         lines.append(f"connect_bd_intf_net [get_bd_intf_pins {src}/{tx}] [get_bd_intf_pins {dst}/{rx}]")

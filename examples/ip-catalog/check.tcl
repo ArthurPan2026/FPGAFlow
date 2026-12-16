@@ -6,7 +6,18 @@ source [lindex $argv 0]
 set cells [get_bd_cells -quiet flow_ip_*]
 if {[llength $cells] == 0} { error "No IP instance created" }
 foreach cell $cells { puts "INSTANCE $cell [get_property VLNV $cell]" }
-if {[llength $cells] == 2} {
+set video [get_bd_cells -quiet -filter {VLNV == "ArthurPanFPGA:video:embedded_video_ip:2.1"}]
+if {[llength $video]} {
+    set rx [get_property CONFIG.DIRECTION $video]
+    set audio [expr {[get_property CONFIG.ENABLE_HDMI_AUDIO $video] && ![get_property CONFIG.DVI_ONLY $video]}]
+    foreach {name active} [list m_axis_video $rx s_axis_video [expr {!$rx}] \
+            m_axis_audio_pcm [expr {$rx && $audio}] s_axis_audio_pcm [expr {!$rx && $audio}] \
+            tmds_rx $rx tmds_tx [expr {!$rx}]] {
+        if {[llength [get_bd_intf_pins -quiet $video/$name]] != $active} {error "Unexpected $video/$name"}
+    }
+    puts "VIDEO_PROFILE RX=$rx AUDIO=$audio MASK=[get_property CONFIG.SUPPORTED_VICS $video]"
+}
+if {[llength $cells] == 2 && [llength $video] && !$rx} {
     set net [get_bd_intf_nets -of_objects [get_bd_intf_pins flow_ip_0/m_axis_pcm_monitor]]
     if {[llength [get_bd_intf_pins -of_objects $net]] != 2} { error "Missing PCM link" }
 }
@@ -17,7 +28,7 @@ foreach cell $cells {
         }
     }
     foreach pin [get_bd_pins -quiet -of_objects $cell] {
-        if {[regexp {/(s_axi_|[ms]_axis_|tmds_tx_)} $pin]} {continue}
+        if {[regexp {/(s_axi_|[ms]_axis_|tmds_(tx|rx)_)} $pin]} {continue}
         if {![llength [get_bd_nets -quiet -of_objects $pin]]} {
             make_bd_pins_external $pin
         }
@@ -26,6 +37,7 @@ foreach cell $cells {
 foreach port [get_bd_ports -filter {TYPE == clk}] {
     set hz 100000000
     if {[string match *hdmi_ref_clk* $port]} { set hz 50000000 }
+    if {[regexp {rx_(ref|axis)_clk} $port]} { set hz 200000000 }
     set_property CONFIG.FREQ_HZ $hz $port
 }
 assign_bd_address
