@@ -22,6 +22,8 @@ Zynq JTAG requires the XSDB Tcl CLI. XSCT-only stages fail before discovery. Pro
 
 ## Reuse and evidence
 
+Command stages default to `PYTHONDONTWRITEBYTECODE=1` so Python imports leave source directories unchanged. A stage can override this setting explicitly. Keep generated caches outside input directories and declare any bytecode intended for delivery as an output.
+
 `release --stage release` refreshes just the release when prerequisite caches are valid. Fingerprints include inputs, dependency artifacts, argv, tools, provider options and target identity. Reuse rechecks fingerprints and output hashes. Failed attempts remain separate from prior success.
 
 `build/fpga-flow/runs/<run-id>/` contains run.json, logs and work/. The external index holds stage summaries and input locks. Query with `status`, `history`, `resume` and `watch`.

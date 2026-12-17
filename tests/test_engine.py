@@ -181,6 +181,20 @@ class EngineIntegrationTests(unittest.TestCase):
         profile = _write_profile(self.root, stages, **kwargs)
         return FlowEngine(load_profile(profile))
 
+    def test_command_imports_leave_input_tree_unchanged(self) -> None:
+        stage = {"kind": "build", "inputs": ["src/**"], "outputs": ["out/result.txt"],
+                 "command": [sys.executable, "src/host.py"]}
+        engine = self._engine({"host": stage})
+        source = self.root / "src"
+        (source / "local_helper.py").write_text("VALUE = 42\n")
+        (source / "host.py").write_text(
+            "from pathlib import Path\nimport local_helper, sys\n"
+            "assert sys.dont_write_bytecode\n"
+            "Path('out/result.txt').write_text(str(local_helper.VALUE))\n")
+        engine.build("host")
+        self.assertEqual((self.root / "out/result.txt").read_text(), "42")
+        self.assertFalse((source / "__pycache__").exists())
+
     def test_doctor_rejects_xsct_jtag_before_probing_toolchain(self) -> None:
         sentinel = self.root / "xsct-probe-ran"
         probe = self.root / "tools" / "fake_xsct.py"

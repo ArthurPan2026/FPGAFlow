@@ -942,6 +942,8 @@ class FlowEngine:
             env["FPGA_FLOW_PROJECT_OUTPUT_DIR"] = str(self.profile.output_dir.resolve())
             env["FPGA_FLOW_PROJECT_FILE"] = str(self.profile.config_path)
             env["FPGA_FLOW_PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
+            # Imports in a fresh checkout must not add files to a stage's input tree.
+            env.setdefault("PYTHONDONTWRITEBYTECODE", "1")
             for tool_name, variable in (("vivado", "VIVADO_BIN"), ("vitis", "VITIS_BIN")):
                 tool = self.profile.toolchains.get(tool_name)
                 if tool and len(tool.command) == 1:

@@ -45,7 +45,7 @@ caption { caption-side: top; padding-bottom: 6pt; break-after: avoid }
 thead { display: table-header-group }
 tr, pre, figure, blockquote { break-inside: avoid }
 th,td { text-align: left; padding: 2.7pt 5pt; vertical-align: top }
-th { border-bottom: .65pt solid #475569; color: #0f172a }
+th { border-bottom: .65pt solid #475569; color: #0f172a; overflow-wrap: normal; word-break: normal }
 tbody tr:nth-child(even) { background: #f8fafc }
 code { font: .92em/1.5 "DejaVu Sans Mono", Consolas, "Noto Sans CJK SC", monospace;
        color: #1e3a8a; background: #eff6ff }
