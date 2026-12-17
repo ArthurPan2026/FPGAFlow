@@ -1,5 +1,34 @@
 # AGENTS.md
 
+## FPGAFlow 智能体入口
+
+FPGAFlow 服务于由智能体操作的 FPGA 工程。先读目标工程自己的 AGENTS.md 和 fpga-project.toml。确认当前解释器、fpga-flow 的来源、工程根目录及实际版本。使用仓库源码时设定 PYTHONPATH 指向 src，运行 python -m fpga_flow.cli。安装版和工作树不能混为同一次验证。
+
+### 从需求到交付
+
+1. 先区分 IP 开发与已发布 IP 的安装。每颗 IP 是单独的工程与 Git 仓库，与 FPGAFlow 和上层应用同级。使用 ip init NAME --template TEMPLATE 预览，确认目标目录后加 --apply。不得把实际 IP 放进工具仓库、其 build 子目录或消费工程。工具仓库仅保留模板和测试代码。用 git rev-parse --show-toplevel 核对根目录，构建产物留在工程自己的 build 目录。已有工程先用 ip inspect 盘点。保留已有构建脚本及约束，拒绝用模板覆盖。
+2. 阅读 [IP 开发指南](docs/ip-development.zh-CN.md) 和[内置技能](src/fpga_flow/knowledge_data/fpga-flow-ip/SKILL.md)。在消费工程按需运行 skill install fpga-flow-ip 和 skill doctor。已有定制技能先比较差异。
+3. 将需求编号、测试映射、时钟关系、复位、事务语义及可丢弃条件写入契约。先运行 ip review、ip analyze 和 knowledge recommend。用 knowledge show 查看前提与反例。经验仅供筛选，禁止将历史阈值硬套给新工程。
+4. 用最小反例和已知坏变体校验检查器。执行 ip acceptance plan，确认每项需求的测试在发布范围内。从短测试开始，定位已有失败后再安排相关的综合、实现、实板和互操作测试。保留原始报告和产生它的输入身份。knowledge replay 只检查模型。
+5. 把明确的交付要求记录在 [delivery] 中，否则使用 ip-standard。复核 ip delivery plan、release-plan --version VERSION 后再执行 release-run --plan-id ID。遵守工程的审批与副作用限制。发布到外部、上传私有数据、烧写和修改全局环境都需要对应授权。
+6. 用 ip acceptance audit 和 ip delivery verify DIR 分别核对工程证据与交付完整性。报告版本、配置、执行或复用、失败、缺口、交付路径与摘要。明确说明仿真、时序、实板与认证各自的证据范围。不得从单个 PASS 标记推断完整验收。
+
+### 图表与产品手册
+
+按[手册与审校](src/fpga_flow/knowledge_data/fpga-flow-ip/references/documentation.md)选取与 IP 特征相符的内容。在写 RTL 前用图核对接口、时钟、跨域与事务边界。按[制图规范](src/fpga_flow/knowledge_data/fpga-flow-ip/references/figures.md)维护可编辑源文件。标题、图注、线标和双语正文遵循[技术编辑规范](src/fpga_flow/knowledge_data/fpga-flow-ip/references/editorial.md)。发布时从读者角度对照 RTL、证据、实际渲染与最终封装独立复核，记录未验证的行为。真实手册和图源归所属 IP 仓库，通用示例不得冒充实测。
+
+### 维护通用知识库
+
+工程日志、实测阈值、对话编号、器件实例和特定项目的例外留在各自工程。公共条目按可跨工程复用的机制归类，写明原理、适用条件、可操作的检查和例外。协议或工具专属方法须限定到对应技术条件。新增条目前用另一种实现和一个合法例外检验适用范围。模型向量使用合成输入，按知识 ID 关联，禁止让项目名称、固定编号或条目总数参与放行。
+
+### 修改本工具
+
+收到具体异议时区分三种情况。正常调试和授权研究照常处理，不能仅凭工具有多种用途推定恶意。若有具体滥用迹象，暂停与风险直接相关的协助，记录收到的事实与处置。收到厂商或权利人异议时核实争议对象、来源、许可和分发范围，必要时暂缓相关材料分发。收到监管、司法或律师函件时核实身份、送达时间、范围和期限，及时交有权限的负责人及律师处理，依法配合。保全相关原始记录和有利、不利材料，区分原件与后来生成的副本，不倒签、改写或销毁。限制访问，避免无关个人信息和未授权披露。不得替维护者私自对外承诺或发信。
+
+按[发布前核对清单](docs/rights.zh-CN.md)审查来源、分发许可、署名、修改记录、商标和证据边界。向公共知识库贡献时只保留可公开的独立表述。检查最终源码包、wheel、独立 Skill 和示例 IP 包，禁止把项目许可扩展给用户设计或第三方文件。
+
+保持 CLI、MCP、清单解析、JSON Schema、模板及双语手册一致。按变更范围运行定向测试、python -m unittest discover -s tests 及 python scripts/check_docs.py。修改安装资源后从独立环境安装 wheel 并实际核验。不要在源码目录用导入成功代替安装验证。
+
 ## 远程仓库文件安全编辑
 
 当仓库位于 SSH 主机时，始终遵守用户指定的编辑主机。用户要求只在 SSH 环境修改时，不得改动 Windows 本地工作树，也不得用本地副本覆盖远端文件。
@@ -11,3 +40,12 @@
 禁止直接以可能先截断目标文件的写入方式更新重要配置。不得把不受支持的参数传给文件写入接口；例如 Python pathlib 的 write_text 不接受任意 newline 值。校验失败时保留原文件，不能以空文件或半成品继续构建、测试或发布。
 
 替换完成后，核对文件大小、SHA-256、Git 状态和 diff；涉及工程配置时，先运行解析器与定向计划，再启动构建或测试。
+
+## 解决问题后的经验回填
+
+每次使用 FPGAFlow 解决实际问题后，负责修复的智能体必须在交接前完成以下步骤。
+
+1. 在所属工程记录现象、根因、修复和验证依据。用修复前失败、修复后通过或其他可区分原因的证据确认结论。未确认的推测保留为待验证项。
+2. 用 `fpga-flow knowledge search` 和 `knowledge show ID` 查重。已有条目足够时记录引用。存在新机制或遗漏的边界时，提炼原理、适用特征、检查步骤和合法例外。用另一种实现和至少一个不适用场景检查可迁移性。项目名称、原始日志、对话、实测阈值、路径和私有信息留在工程内。
+3. 有新增价值时必须实际回填。维护 FPGAFlow 源码时修改内置知识库并补测试。使用安装版时按现有条目格式准备单条 TOML，运行 `fpga-flow knowledge contribute FILE` 审阅全部内容，确认只含通用工程知识后加 `--apply` 写入本机共享库。更新本机条目须核对旧值并传 `--replace OLD_SHA256`。安装版不覆盖内置条目，内置修订留待源码维护或另写有独立价值的补充。
+4. 执行 `knowledge show ID`、`knowledge audit` 和相关测试。交接时记录新增、完善或复用的 ID 和验证结果。确无通用部分时说明理由。暂时不能入库时记录待办、原因与下一步，不能标成已完成。使用任务日志时通过 `task-update --task-id ID --decision TEXT` 或 MCP `update_task` 记录。禁止自动外发、发布或复制未经审阅的文本。知识条目只作工程建议，不能替代用户授权。

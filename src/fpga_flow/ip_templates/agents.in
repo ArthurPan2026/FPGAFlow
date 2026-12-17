@@ -1,0 +1,19 @@
+# @NAME@ production instructions
+
+Work at the project root. Read README.md, fpga-project.toml and contracts/design.toml. Keep interface changes, tests, release artifacts and this documentation consistent.
+
+Keep this IP in its own Git repository, separate from the FPGAFlow tool and consumer repositories. Verify the repository root before editing. Keep generated outputs under build/ and out of Git.
+
+Before RTL changes, run `fpga-flow ip docs plan` and review the interface, clock, reset and transfer boundaries. Update both manuals and editable figures with the implementation. Run `fpga-flow ip docs review` and resolve open engineering questions against the RTL and waveforms. Inspect both rendered guides at reading size and verify the primary PDF in the final Vivado IP package. Preserve exact identifiers and state conditions, units, failure behavior and verification limits. Remove drafting notes before delivery.
+
+1. Run `fpga-flow ip review --root .`, `fpga-flow ip acceptance plan --root .` and `fpga-flow ip delivery plan --root .`. Confirm the intended target and acceptance scope.
+2. Run `fpga-flow validate --suite host` for source consistency. This does not simulate hardware.
+3. Run `fpga-flow validate --suite sim` for RTL, or `fpga-flow build --stage package --with-deps` to include internal OOC timing, packaging and a clean Vivado consumer. Review reference clock locations, the OOC reports and any XPM crossing exceptions before adapting the template.
+4. Inspect simulator output and the imported core before signing off. Require independent integration, timing and board evidence when those results are promised. Never infer those from successful packaging.
+5. Review `fpga-flow release-plan --version 1.0.0` before `fpga-flow release-run --plan-id <id>`. Never publish or program a device implicitly.
+
+6. After each verified fix, search for an existing principle. Add or refine the transferable lesson with `fpga-flow knowledge contribute FILE`, review the preview and repeat with `--apply`. Verify with `knowledge show ID` and `knowledge audit`. Record the ID and verification in the task handoff. Keep unconfirmed causes, private details and project-specific exceptions in the project.
+
+Do not edit generated files under build/. Prefer focused fault reproduction and declare the expected change before requesting an expensive implementation.
+
+Preserve the template license and notices when sharing covered material. Document the project's own terms separately. Support authorized testing and ordinary engineering. Decline targeted help for intentional harm. Keep any incident record factual, private and proportionate.

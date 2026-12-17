@@ -2,13 +2,19 @@
 
 **English** · [简体中文](CHANGELOG.zh-CN.md)
 
+## 1.5.0
+
+The catalog is maintained by FPGAFlow. Starter projects and IP deliveries include license and attribution files for the FPGAFlow materials they contain.
+
+The [IP development guide](docs/ip-development.md) covers AXI4-Stream and AXI4-Lite templates, early contract checks, requirement mapping, measured limits and verified local delivery. New IP projects default to separate sibling Git repositories with their own build directories. The wheel includes a project-local agent skill, cross-project engineering guidance, reviewed local contributions after verified fixes and eight synthetic replay models. Read-only MCP tools expose reviews, acceptance status, delivery plans and knowledge queries.
+
 ## 1.4.1
 
-The official catalog now pins EmbeddedVideoIP 2.1.0. Generated Tcl and driver manifests distinguish video and PCM sources from sinks. TX connects a rate-matched audio monitor. RX keeps both outputs independent. DVI disables audio first. Legacy video entries have been removed. Regenerate integrations with the new manifest.
+The FPGAFlow catalog now pins EmbeddedVideoIP 2.1.0. Generated Tcl and driver manifests distinguish video and PCM sources from sinks. TX connects a rate-matched audio monitor. RX keeps both outputs independent. DVI disables audio first. Legacy video entries have been removed. Regenerate integrations with the new manifest.
 
 ## 1.4.0
 
-FPGAFlow adds an official IP catalog, paired hardware and driver downloads, SHA-256 verification, offline sync, version locks and rollback. Generate Vivado integration Tcl and a driver manifest with `fpga-flow ip generate`. The audio and video adapters check sample rates and connect the monitor stream. Existing workspaces can verify and reuse installed releases with `--reuse-installed`.
+FPGAFlow adds a built-in IP catalog, paired hardware and driver downloads, SHA-256 verification, offline sync, version locks and rollback. Generate Vivado integration Tcl and a driver manifest with `fpga-flow ip generate`. The audio and video adapters check sample rates and connect the monitor stream. Existing workspaces can verify and reuse installed releases with `--reuse-installed`.
 
 ## 1.3.0
 

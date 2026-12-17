@@ -1,0 +1,73 @@
+# AXI4-Stream asynchronous bridge
+
+## Function and operating limits
+
+This guide applies to @NAME@ 1.0.0.
+
+The bridge transfers 32-bit data and framing signals in order between independent clocks. Both clocks must run continuously. The source must support backpressure. Reset discards queued transfers.
+
+![Data path and backpressure between independent clock domains](interface.svg)
+
+Solid arrows show payload and framing. Dashed arrows show the effect of readiness or available capacity on upstream transfers. The input and output clocks run at 100 MHz and 125 MHz, respectively. The asynchronous FIFO has a configured depth of 32 and a 34-bit entry comprising `TUSER`, `TLAST` and `TDATA`. Latency between domains varies with clock phase and stalls.
+
+## Reset and first transfer
+
+1. Keep both clocks running. Hold `aresetn` low for at least 40 complete cycles of each clock.
+2. Release reset. Each domain synchronizes local release. The FIFO reset sequence runs in the write domain.
+3. Present the payload and assert `s_axis_tvalid`. The FIFO accepts an entry on a rising write edge with valid and ready both high. Observe `s_axis_tready` high before requesting another reset.
+4. The sink accepts an entry on a rising read edge with `m_axis_tvalid` and `m_axis_tready` high. During a stall the source must hold valid, data and sidebands stable.
+
+## Backpressure example
+
+These values are sampled on input clock rising edges. A transfers once at the third edge. The example leaves output latency unspecified.
+
+**Input samples during a stall and subsequent transfers**
+
+| Edge | TVALID | TREADY | TDATA | TLAST |
+|---|---|---|---|---|
+| n | 1 | 0 | A | 1 |
+| n + 1 | 1 | 0 | A | 1 |
+| n + 2 | 1 | 1 | A | 1 |
+| n + 3 | 1 | 1 | B | 0 |
+
+## Port definitions
+
+Directions are relative to the IP. The `s_axis_` and `m_axis_` prefixes identify the input and output clock domains.
+
+**Port directions, widths and functions**
+
+| Port | Direction | Bits | Function |
+|---|---|---|---|
+| `s_axis_aclk` | IN | 1 | Interface clock |
+| `m_axis_aclk` | IN | 1 | Interface clock |
+| `aresetn` | IN | 1 | Active-low reset |
+| `s_axis_tdata` | IN | 32 | Payload |
+| `s_axis_tuser` | IN | 1 | User flag |
+| `s_axis_tlast` | IN | 1 | Packet boundary |
+| `s_axis_tvalid` | IN | 1 | Source valid |
+| `s_axis_tready` | OUT | 1 | Sink ready |
+| `m_axis_tdata` | OUT | 32 | Payload |
+| `m_axis_tuser` | OUT | 1 | User flag |
+| `m_axis_tlast` | OUT | 1 | Packet boundary |
+| `m_axis_tvalid` | OUT | 1 | Source valid |
+| `m_axis_tready` | IN | 1 | Sink ready |
+
+<!-- pagebreak -->
+
+## Clock crossing and troubleshooting
+
+The write pointer advances on input handshakes. Output handshakes consume the current entry. The FIFO synchronizes control information across domains and stores data and sidebands together. There is no per-bit synchronizer on the payload. Nominal clock rates do not establish a phase relationship.
+
+**Diagnosing stalled transfers**
+
+| Observation | First check | Interpretation |
+|---|---|---|
+| Input remains unavailable after reset | Both clocks and reset duration | Verify continuous clocks and completion of FIFO reset |
+| Persistent backpressure | Output handshake count | A stalled sink can exhaust capacity. Check readiness again after the sink resumes |
+| Unexpected order | Handshakes in each domain | Compare accepted entries in sequence and discard pending comparisons on reset |
+
+## Verification scope
+
+Simulation resets a stalled output and checks ordering and sidebands across 340 subsequent transfers under backpressure.
+
+The reference target uses Vivado 2025.2.1 and `xc7z020clg400-1`. Out-of-context analysis covers internal timing only. Apply system clock and I/O constraints, review integrated timing and verify the target hardware.

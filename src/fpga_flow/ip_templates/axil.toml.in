@@ -1,0 +1,28 @@
+[[clocks]]
+name = "s_axi_aclk"
+constraint = "external"
+frequency_hz = 100000000
+may_stop = false
+
+[[resets]]
+name = "s_axi_aresetn"
+clock = "s_axi_aclk"
+active = "low"
+release = "sync"
+
+[[transactions]]
+name = "write"
+accepted_on = "AW and W handshakes, in either order"
+completed_on = "s_axi_bvalid && s_axi_bready"
+reset_behavior = "discard_incomplete"
+
+[[transactions]]
+name = "read"
+accepted_on = "s_axi_arvalid && s_axi_arready"
+completed_on = "s_axi_rvalid && s_axi_rready"
+reset_behavior = "discard_incomplete"
+
+[[requirements]]
+id = "REQ-001"
+description = "Scratch register accepts either AXI write channel order, respects byte strobes and holds responses until consumed."
+tests = ["sim"]

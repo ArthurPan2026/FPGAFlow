@@ -147,15 +147,15 @@ def load_lock(root):
         return {"schema": 1, "packages": {}, "previous": {}}
     data = json.loads(path.read_text(encoding="utf-8"))
     require(data["schema"] == 1, "Unsupported lock schema")
-    official = releases()
+    catalog_entries = releases()
     for group in ("packages", "previous"):
         for name, entry in data[group].items():
             if entry is None and group == "previous":
                 continue
             spec = pin(entry["spec"])
-            known = official.get((name, spec["version"]))
+            known = catalog_entries.get((name, spec["version"]))
             if known:
-                require(spec == known, "Pinned official release differs from catalog")
+                require(spec == known, "Pinned release differs from catalog")
             require(name == spec["name"] and re.fullmatch(r"[A-Za-z0-9_.-]+", name), "Invalid lock name")
             for key in ("ip_asset", "ps_asset"):
                 require(re.fullmatch(r"[\w][\w.+-]*", spec[key]), "Invalid asset")
@@ -222,7 +222,7 @@ def apply(root, action, requests=(), *, offline=False, custom=None, local=None, 
             spec = read_spec(custom)
             known = releases().get((spec["name"], spec["version"]))
             if known:
-                require(pin(spec, local) == known, "Pinned official release differs from catalog")
+                require(pin(spec, local) == known, "Pinned release differs from catalog")
             registry = {spec["name"]: spec}
         require(requests, "Select an IP")
         for request in requests:
@@ -313,11 +313,14 @@ def integration(root, entries):
 
 
 def parse_args(sub):
-    parser = sub.add_parser("ip", help="Manage verified IP and driver pairs")
+    parser = sub.add_parser("ip", help="Develop and verify IP cores or install pinned packages")
     parser.add_argument("operation", choices=("list", "info", "add", "update", "rollback",
-                                               "validate", "sync", "outdated", "generate"))
+                                               "validate", "sync", "outdated", "generate",
+                                               "init", "inspect", "review", "analyze", "acceptance", "delivery", "docs"))
+    parser.add_argument("--template", choices=("axis-async-bridge", "axi4-lite-peripheral"))
+    parser.add_argument("--apply", action="store_true", help="Create the IP in its own Git repository on main")
     parser.add_argument("names", nargs="*")
-    parser.add_argument("--root", type=Path)
+    parser.add_argument("--root", type=Path, help="IP directory. init defaults to a sibling of the current checkout")
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--local", type=Path)
     parser.add_argument("--offline", action="store_true")

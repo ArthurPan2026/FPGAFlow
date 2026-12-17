@@ -1,0 +1,111 @@
+schema_version = 2
+
+[project]
+id = "@NAME@"
+name = "@NAME@"
+version = "1.0.0"
+profile = "custom"
+
+[ip]
+template = "@TEMPLATE@"
+top = "ff_@NAME@"
+
+[ip.features]
+multiple_clocks = @MULTI@
+asynchronous_fifo = @MULTI@
+runtime_configuration = false
+ps_driver = false
+
+[ip.contracts]
+design = "contracts/design.toml"
+
+[delivery]
+preset = "ip-standard"
+
+[documentation]
+profile = "professional"
+languages = ["en", "zh-CN"]
+primary_language = "en"
+rtl = "rtl/top.v"
+@REGISTER_SPEC@
+
+[[ip.acceptance.metrics]]
+stage = "route"
+report = "build/fpga-flow/ooc.json"
+key = "wns_ns"
+min = 0.0
+
+[[ip.acceptance.metrics]]
+stage = "route"
+report = "build/fpga-flow/ooc.json"
+key = "whs_ns"
+min = 0.0
+
+[[ip.acceptance.metrics]]
+stage = "route"
+report = "build/fpga-flow/ooc.json"
+key = "wpws_ns"
+min = 0.0
+
+[release]
+required_suites = ["host", "sim"]
+required_stages = ["package"]
+
+[workflow.toolchains.python]
+command = ["@PYTHON@"]
+version_args = ["--version"]
+
+[workflow.toolchains.vivado]
+command = ["vivado"]
+version_args = ["-version"]
+
+[workflow.suites]
+host = ["host"]
+sim = ["sim"]
+implementation = ["route"]
+
+[workflow.stages.host]
+kind = "test"
+inputs = ["fpga-project.toml", "contracts/design.toml", "tools/run.py", "rtl/top.v", "tests/tb.sv"]
+command = ["python", "tools/run.py", "host"]
+toolchains = ["python"]
+outputs = ["build/fpga-flow/host.json"]
+success_markers = ["HOST_CHECK_PASS"]
+timeout_seconds = 60
+
+[workflow.stages.sim]
+kind = "test"
+needs = ["host"]
+inputs = ["tools/run.py", "rtl/top.v", "tests/tb.sv"]
+command = ["python", "tools/run.py", "sim"]
+toolchains = ["python", "vivado"]
+outputs = ["build/fpga-flow/sim.log"]
+success_markers = ["RTL_TEST_PASS"]
+timeout_seconds = 600
+
+[workflow.stages.route]
+kind = "test"
+needs = ["sim"]
+inputs = ["tools/run.py", "tools/route.tcl", "rtl/top.v", "constraints/ooc.xdc"]
+command = ["python", "tools/run.py", "route"]
+toolchains = ["python", "vivado"]
+outputs = ["build/fpga-flow/ooc.json", "build/fpga-flow/route.log", "build/fpga-flow/route_status.rpt", "build/fpga-flow/utilization.rpt", "build/fpga-flow/timing.rpt", "build/fpga-flow/checks.rpt"@REPORTS@]
+success_markers = ["OOC_INTERNAL_PASS"]
+timeout_seconds = 1800
+
+[workflow.stages.package]
+kind = "build"
+needs = ["route"]
+inputs = ["fpga-project.toml", "rtl/top.v", "tools/run.py", "tools/vivado.tcl", "contracts/design.toml", "README.md", "README.zh-CN.md", "FPGAFlow-LICENSE.txt", "FPGAFlow-NOTICES.txt", "docs/product-guide.md", "docs/product-guide.zh-CN.md", "docs/interface.drawio", "docs/interface.svg"@REGISTER_INPUT@]
+command = ["python", "tools/run.py", "package"]
+toolchains = ["python", "vivado"]
+outputs = ["build/fpga-flow/releases/@NAME@-1.0.0-vivado.zip", "build/fpga-flow/package.log", "build/fpga-flow/consumer.log"]
+success_markers = ["CLEAN_CONSUMER_PASS"]
+timeout_seconds = 1200
+
+[workflow.bundle]
+schema_version = 3
+output_dir = "build/fpga-flow/current"
+
+[workflow.bundle.artifacts]
+vivado_ip = "build/fpga-flow/releases/@NAME@-1.0.0-vivado.zip"

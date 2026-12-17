@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="346" viewBox="0 0 900 346" data-source-sha256="38d1bf36feaef57da54183f9ba59a6fb9e6d6c17fc40978ad96390aabc2458f7">
+<title>AXI4-Stream · ACLK ↑ 1–4</title>
+<rect width="900" height="346" fill="#fff"/>
+<path d="M258 36V330 M434 36V330 M610 36V330 M786 36V330" fill="none" stroke="#94a3b8" stroke-dasharray="4 4"/>
+<g font-family="Noto Sans, sans-serif" font-size="18" text-anchor="middle" fill="#334155">
+<text x="258" y="24">1</text><text x="434" y="24">2</text><text x="610" y="24">3</text><text x="786" y="24">4</text>
+<text x="389" y="236">A</text><text x="786" y="236">B</text>
+<text x="389" y="324">0</text><text x="786" y="324">1</text>
+</g>
+<g font-family="DejaVu Sans Mono, monospace" text-anchor="end" font-size="18" fill="#0f172a">
+<text x="152" y="60">ACLK</text>
+<text x="152" y="104">enable</text>
+<text x="152" y="148">TVALID</text>
+<text x="152" y="192">TREADY</text>
+<text x="152" y="236">TDATA</text>
+<text x="152" y="280">TLAST</text>
+<text x="152" y="324">packet_count</text>
+</g>
+<g fill="none" stroke-width="2" stroke="#1d4ed8" stroke-linejoin="round">
+<path d="M170 67H258V41H346V67H434V41H522V67H610V41H698V67H786V41H874"/>
+<path d="M170 111H346V85H874 M170 129H874 M170 199H522V173H874"/>
+<path d="M170 217H690L706 243H874 M170 243H690L706 217H874 M170 261H698V287H874"/>
+<path d="M170 305H690L706 331H874 M170 331H690L706 305H874" stroke="#047857"/>
+</g>
+</svg>

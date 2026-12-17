@@ -455,7 +455,7 @@ class WorkspaceDAG:
                 for name, p in self.config.projects.items()}}
 
     def pinned_imports(self):
-        """Reuse only exact, already installed official pairs, including both tree digests."""
+        """Reuse only exact, already installed catalog pairs, including both tree digests."""
         from .ip_manager import releases
         specs = releases().values()
         reused = {}
@@ -474,7 +474,7 @@ class WorkspaceDAG:
             candidates = [spec for spec in specs if spec["expected_vlnv"] == raw["expected_vlnv"]
                           and spec["version"] == raw.get("expected_version")]
             if len(candidates) != 1:
-                raise WorkspaceError("No matching official release")
+                raise WorkspaceError("No matching catalog release")
             spec = candidates[0]
             root = self.config.projects[raw["target_project"]].descriptor.root
             lock = json.loads(_safe_target(root, raw["dependency_lock_file"]).read_text(encoding="utf-8"))
@@ -496,7 +496,7 @@ class WorkspaceDAG:
             reused[src.name] = {"catalog": spec["name"], "version": spec["version"]}
             reused[item.name] = {"dependency_lock": lock, "source_node": src.name}
         if not reused:
-            raise WorkspaceError("No installed official pairs to reuse")
+            raise WorkspaceError("No installed catalog pairs to reuse")
         return reused
 
     def plan(self, *, pinned=False) -> dict[str, Any]:

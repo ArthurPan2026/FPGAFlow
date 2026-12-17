@@ -1,0 +1,21 @@
+# @NAME@ · AXI4-Stream asynchronous bridge
+
+The bridge transfers 32-bit data and framing signals in order between independent clocks. Both clocks must run continuously. The source must support backpressure. Reset discards queued transfers.
+
+## Vivado integration
+
+Extract `@NAME@-1.0.0-vivado.zip`. Add `ip_repo` to the Vivado IP repositories, refresh the catalog and select `local.example:user:@NAME@:1.0`. See `docs/product-guide.md` in the archive for connections and verification.
+
+## Build from source
+
+Run these commands from the source repository with the FPGAFlow docs extra, Python 3.15 and Vivado 2025.2.1 installed.
+
+```sh
+fpga-flow validate --suite host
+fpga-flow ip docs review
+fpga-flow build --stage package --with-deps
+```
+
+Host validation checks the source against the contract. The build runs simulation, out-of-context implementation, packaging and import into a separate project. `CLEAN_CONSUMER_PASS` records successful target generation. Verify integrated timing and board behavior in the target system.
+
+Based on an FPGAFlow example. See the [template license](FPGAFlow-LICENSE.txt) and [third-party notices](FPGAFlow-NOTICES.txt).

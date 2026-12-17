@@ -60,6 +60,8 @@ class ProjectDescriptor:
     iteration: Mapping[str, Any] = field(default_factory=dict)
     release: Mapping[str, Any] = field(default_factory=dict)
     delivery: Mapping[str, Any] = field(default_factory=dict)
+    documentation: Mapping[str, Any] = field(default_factory=dict)
+    ip: Mapping[str, Any] | None = None
     description: str = ""
     project_version: str | None = None
     manifest_schema_version: int = PROJECT_SCHEMA_VERSION
@@ -117,10 +119,17 @@ def normalize_unified_manifest(path: str | Path, outer: Mapping[str, Any]) -> tu
     manifest_path = Path(path).expanduser().resolve(strict=True)
     root = manifest_path.parent.resolve(strict=True)
     allowed_outer = {"schema_version", "project", "build", "intake", "workflow", "iteration", "release",
-                     "delivery", "board", "tools", "package", "dependencies", "tests", "exports", "validation", "adapters"}
+                     "delivery", "documentation", "board", "tools", "package", "dependencies", "tests", "exports", "validation", "adapters", "ip"}
     unknown_outer = sorted(set(outer) - allowed_outer)
     if unknown_outer:
         raise ProjectError("schema-v2 manifest contains unsupported keys: " + ", ".join(unknown_outer))
+    documentation = _table(outer.get("documentation", {}), "documentation")
+    if "documentation" in outer:
+        from .ip_docs import policy
+        try:
+            policy(documentation)
+        except ValueError as exc:
+            raise ProjectError(str(exc)) from exc
     project = _table(outer.get("project"), "project", {"id", "name", "profile", "version", "description"})
     project_id = _string(project.get("id"), "project.id")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", project_id):
@@ -237,6 +246,9 @@ def normalize_unified_manifest(path: str | Path, outer: Mapping[str, Any]) -> tu
                 for stage_name, stage in normalized.get("stages", {}).items()
                 if isinstance(stage, dict)}
     validation = _table(normalized.get("validation", {}), "validation", {"stages", "suites"})
+    ip = dict(_table(outer["ip"], "ip")) if "ip" in outer else None
+    if ip is not None and ip.get("enabled") is False:
+        ip = None
     descriptor = ProjectDescriptor(
         path=manifest_path, root=root, project_id=project_id, name=name, profile="custom",
         output_dir=root / output_dir, board=dict(selected_board),
@@ -252,6 +264,8 @@ def normalize_unified_manifest(path: str | Path, outer: Mapping[str, Any]) -> tu
         workflow=normalized, intake=dict(intake), iteration=dict(_table(outer.get("iteration", {}), "iteration")),
         release=dict(_table(outer.get("release", {}), "release")),
         delivery=dict(_table(outer.get("delivery", {}), "delivery")),
+        documentation=dict(documentation),
+        ip=ip,
         description=description, project_version=project_version,
         manifest_schema_version=UNIFIED_PROJECT_SCHEMA_VERSION,
     )
@@ -436,8 +450,8 @@ def load_project(path: str | Path) -> ProjectDescriptor:
     )
 
 
-def default_state_dir(project: ProjectDescriptor) -> Path:
-    """Return a host-local state directory that cannot collide across checkouts."""
+def host_state_root() -> Path:
+    """Host-local storage shared across checkouts and package upgrades."""
     configured = os.environ.get("FPGA_FLOW_STATE_ROOT")
     if configured:
         root = Path(configured).expanduser()
@@ -445,6 +459,12 @@ def default_state_dir(project: ProjectDescriptor) -> Path:
         root = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "FPGAFlow"
     else:
         root = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local" / "state"))) / "fpga-flow"
+    return root.resolve(strict=False)
+
+
+def default_state_dir(project: ProjectDescriptor) -> Path:
+    """Return a host-local state directory that cannot collide across checkouts."""
+    root = host_state_root()
     checkout_id = hashlib.sha256(str(project.root).encode("utf-8")).hexdigest()[:16]
     return (root / "projects" / f"{project.project_id}-{checkout_id}").resolve(strict=False)
 

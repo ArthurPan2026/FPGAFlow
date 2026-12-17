@@ -1,0 +1,4 @@
+create_clock -name s_axis_aclk -period 10.000 [get_ports s_axis_aclk]
+create_clock -name m_axis_aclk -period 8.000 [get_ports m_axis_aclk]
+set_property HD.CLK_SRC BUFGCTRL_X0Y0 [get_ports s_axis_aclk]
+set_property HD.CLK_SRC BUFGCTRL_X0Y1 [get_ports m_axis_aclk]

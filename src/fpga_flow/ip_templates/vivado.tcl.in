@@ -1,0 +1,51 @@
+# Producer and clean consumer are invoked in separate Vivado processes.
+set part xc7z020clg400-1
+set name @NAME@
+set buses {@BUSES@}
+create_project scratch scratch -part $part
+set_property target_language Verilog [current_project]
+set_property XPM_LIBRARIES {XPM_FIFO XPM_CDC XPM_MEMORY} [current_project]
+if {[lindex $argv 0] eq "pack"} {
+    add_files [lindex $argv 1]
+    set_property top ff_@NAME@ [current_fileset]
+    update_compile_order -fileset sources_1
+    ipx::package_project -root_dir [file normalize repo] -vendor local.example -library user -taxonomy /UserIP -import_files -force
+    set core [ipx::current_core]
+    set_property name $name $core
+    set_property display_name $name $core
+    set_property description "@TEMPLATE@ reference for FPGAFlow IP producers" $core
+    set_property version 1.0 $core
+    set_property core_revision 1 $core
+    foreach {bus clk} $buses {
+        if {[llength [ipx::get_bus_interfaces $bus -of_objects $core]] != 1} {
+            error "Missing packaged interface $bus"
+        }
+        ipx::associate_bus_interfaces -busif $bus -clock $clk $core
+    }
+    if {[llength $argv] == 3} {
+        set guide [lindex $argv 2]
+        file mkdir repo/doc
+        file copy $guide repo/doc/[file tail $guide]
+        set group [ipx::add_file_group -type xilinx_productguide xilinx_productguide $core]
+        set doc [ipx::add_file doc/[file tail $guide] $group]
+        set_property type pdf $doc
+    }
+    ipx::create_xgui_files $core
+    ipx::update_checksums $core
+    ipx::check_integrity $core
+    ipx::save_core $core
+    close_project
+    puts "IP_PACKAGE_PASS"
+} elseif {[lindex $argv 0] eq "consume"} {
+    set_property ip_repo_paths [list [file normalize ip_repo]] [current_project]
+    update_ip_catalog
+    set vlnv local.example:user:${name}:1.0
+    if {[llength [get_ipdefs -all $vlnv]] != 1} {error "Expected exactly one $vlnv"}
+    create_ip -vlnv $vlnv -module_name consumer_instance
+    generate_target all [get_ips consumer_instance]
+    if {[get_property IS_LOCKED [get_ips consumer_instance]]} {error "Locked IP"}
+    close_project
+    puts "IP_IMPORTED_PASS"
+} else {
+    error "Expected pack or consume"
+}

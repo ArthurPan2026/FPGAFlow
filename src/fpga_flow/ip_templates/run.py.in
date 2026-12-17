@@ -1,0 +1,198 @@
+"""FPGAFlow stage adapter. Build only in the run's private output directory."""
+
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+from xml.etree import ElementTree
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+RTL = ROOT / "rtl/top.v"
+TB = ROOT / "tests/tb.sv"
+PRODUCT = "@NAME@-1.0.0-vivado.zip"
+
+
+def host(out):
+    config = tomllib.loads((ROOT / "fpga-project.toml").read_text(encoding="utf-8"))
+    contract = tomllib.loads((ROOT / "contracts/design.toml").read_text(encoding="utf-8"))
+    top = config["ip"]["top"]
+    rtl = RTL.read_text(encoding="utf-8")
+    bench = TB.read_text(encoding="utf-8")
+    if config["project"]["name"] != "@NAME@" or config["project"]["version"] != "1.0.0":
+        raise ValueError("Update the package identity and output declaration together")
+    if top != "ff_@NAME@" or not re.search(r"\bmodule\s+" + top + r"\s*\(", rtl):
+        raise ValueError("RTL top does not match the project")
+    expected = "@CLOCKS@".split()
+    if {c["name"]: c["frequency_hz"] for c in contract["clocks"]} != dict(
+        zip(expected[::2], map(int, expected[1::2]), strict=True)
+    ):
+        raise ValueError("Clock contract differs from reference profile")
+    for port in [x["name"] for x in contract["clocks"] + contract["resets"]]:
+        if not re.search(r"\binput\s+wire\s+" + re.escape(port) + r"\b", rtl):
+            raise ValueError(f"Missing clock/reset input {port}")
+    if top not in bench or "RTL_TEST_PASS" not in bench or "$fatal" not in bench:
+        raise ValueError("Missing DUT or testbench verdict")
+    result = {"top": top, "scope": "source-consistency",
+              "files": {f.name: sha256(f.read_bytes()).hexdigest() for f in (RTL, TB)}}
+    (out / "host.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    print("HOST_CHECK_PASS")
+
+
+def run(work, log, args, marker=None):
+    proc = subprocess.run(args, cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    with log.open("ab") as stream:
+        stream.write(proc.stdout)
+    lines = proc.stdout.decode(errors="replace").splitlines()
+    if (proc.returncode or (marker and marker not in lines)
+            or any(re.match(r"^\s*(Error|Fatal|Critical Warning)\s*:", line, re.I) for line in lines)):
+        raise RuntimeError(f"{args[0]} failed or marker missing ({marker}), see {log}\n" +
+                           "\n".join(lines[-16:]))
+
+
+def simulation(out, vivado):
+    def tool(name):
+        return vivado.with_name(name + (".bat" if os.name == "nt" else ""))
+    log = out / "sim.log"
+    run(out, log, [tool("xvlog"), "-sv", RTL, TB])
+    run(out, log, [tool("xvlog"), vivado.parents[1] / "data/verilog/src/glbl.v"])
+    run(out, log, [tool("xelab"), "-L", "xpm", "-L", "unisims_ver", "tb", "glbl", "-s", "smoke"])
+    run(out, log, [tool("xsim"), "smoke", "-runall"], "RTL_TEST_PASS")
+    print("RTL_TEST_PASS")
+
+
+def ooc_metrics(out, multiple):
+    def report(name):
+        return (out / (name + ".rpt")).read_text(encoding="utf-8")
+
+    def one(pattern, text):
+        found = re.findall(pattern, text, re.MULTILINE)
+        if len(found) != 1:
+            raise ValueError(f"Expected a unique report entry for {pattern}")
+        return found[0]
+
+    timing = report("timing")
+    summary = one(r"^[ \t]*WNS\(ns\).*TPWS Total Endpoints[ \t]*\n[- \t]+\n([^\n]+)", timing).split()
+    if (len(summary) != 12 or any(int(summary[i]) <= 0 for i in (3, 7, 11))
+            or any(int(summary[i]) for i in (2, 6, 10))
+            or any(float(summary[i]) != 0 for i in (1, 5, 9))):
+        raise ValueError("Missing endpoints or timing violations")
+    values = dict(zip(("wns_ns", "whs_ns", "wpws_ns"), map(float, summary[::4]), strict=True))
+    route_status = report("route_status")
+    def nets(label):
+        return int(one(r"# of " + label + r"\.+\s*:\s*(\d+)\s*:", route_status))
+    if (nets("nets with routing errors") or not nets("routable nets")
+            or nets("routable nets") != nets("fully routed nets")):
+        raise ValueError("Routing incomplete")
+    checks = report("checks")
+    for check in ("no_clock", "constant_clock", "pulse_width_clock", "unconstrained_internal_endpoints",
+                  "multiple_clock", "generated_clocks", "loops", "latch_loops"):
+        if set(re.findall(r"checking " + check + r" \((\d+)\)", checks)) != {"0"}:
+            raise ValueError(f"Missing or failed timing check: {check}")
+    if multiple:
+        cdc = report("cdc")
+        rows = re.findall(r"^CDC-\S+\s+\S+\s+\d+", cdc, re.MULTILINE)
+        paths = [line.split() for line in cdc.splitlines() if re.match(r"^\s*\d+\s+CDC-", line)]
+        prefix = "queue/gnuram_async_fifo.xpm_fifo_base_inst/xpm_fifo_rst_inst/gen_rst_ic."
+        expected = {(prefix + f"fifo_{src}_rst_ic_reg/C", prefix + f"{dst}_inst/syncstages_ff_reg[0]/D")
+                    for src, dst in (("wr", "wrst_rd"), ("rd", "rrst_wr"))}
+        if ([row.split() for row in rows] != [["CDC-3", "Info", "2"]] or len(paths) != 2
+                or any(row[1:3] != ["CDC-3", "Info"] or row[-5:-2] != ["3", "False", "Path"] for row in paths)
+                or {tuple(row[-2:]) for row in paths} != expected):
+            raise ValueError("Unexpected CDC topology. Review the XPM implementation and its endpoints")
+        skew = report("skew")
+        slacks = re.findall(r"Slack \(MET\)\s*:\s*([0-9.]+)ns", skew)
+        if (len(slacks) != 2 or "VIOLATED" in skew or any(
+                f"gen_cdc_pntr.{d}_pntr_cdc_inst" not in skew for d in ("rd", "wr"))):
+            raise ValueError("Missing or failed FIFO pointer bus skew checks")
+        values.update(cdc3_reset_paths=2, min_skew_slack_ns=min(map(float, slacks)))
+    return {"scope": "internal_ooc_only", "io_timing_verified": False, **values}
+
+
+def route(out, vivado):
+    clocks = "@CLOCKS@".split()[::2]
+    run(out, out / "route.log", [vivado, "-mode", "batch", "-source", ROOT / "tools/route.tcl",
+                                "-tclargs", RTL, ROOT / "constraints/ooc.xdc", "ff_@NAME@", str(len(clocks))],
+        "OOC_ROUTED")
+    values = ooc_metrics(out, len(clocks) > 1)
+    (out / "ooc.json").write_text(json.dumps(values, allow_nan=False), encoding="utf-8")
+    print("OOC_INTERNAL_PASS")
+
+
+def package(out, vivado):
+    sys.path.insert(0, os.environ["FPGA_FLOW_PYTHONPATH"])
+    from fpga_flow.ip_docs import run_docs
+    report = run_docs(ROOT / "fpga-project.toml", "build", stage_dir=out)
+    if report["status"] != "pass":
+        raise ValueError(report["errors"])
+    primary = Path(report["outputs"][report["policy"]["primary_language"]])
+    embed = report["policy"]["embed"]
+    args = [vivado, "-mode", "batch", "-source", ROOT / "tools/vivado.tcl", "-tclargs"]
+    source = out / "producer"
+    source.mkdir()
+    run(source, out / "package.log", args + ["pack", RTL] + ([primary] if embed else []), "IP_PACKAGE_PASS")
+    repo = source / "repo"
+    # Vivado may leave an unreferenced XGUI file from before the core rename.
+    # Ship only IP-XACT members. Reject external or missing dependencies.
+    manifest = ElementTree.parse(repo / "component.xml")
+    members = {"component.xml"}
+    for node in manifest.findall(".//{*}file/{*}name"):
+        path = Path(node.text)
+        if path.is_absolute() or ".." in path.parts or not (repo / path).resolve(strict=True).is_relative_to(repo):
+            raise ValueError(f"External IP dependency: {node.text}")
+        members.add(path.as_posix())
+    if not any(path.endswith("/top.v") for path in members):
+        raise ValueError("Packaged core lacks the RTL source")
+    if embed:
+        refs = {e.text for view in manifest.findall(".//{*}view")
+                if view.findtext("{*}envIdentifier", "").endswith("docs.productguide")
+                for e in view.findall("{*}fileSetRef/{*}localName")}
+        docs = {e.text for group in manifest.findall(".//{*}fileSet")
+                if group.findtext("{*}name") in refs for e in group.findall("{*}file/{*}name")}
+        if "doc/" + primary.name not in docs:
+            raise ValueError(f"Missing Vivado Product Guide mapping: {docs}")
+    candidate = out / PRODUCT
+    with zipfile.ZipFile(candidate, "x", compression=zipfile.ZIP_DEFLATED) as archive:
+        from fpga_flow.ip_verify import RIGHTS
+        for name in RIGHTS:
+            archive.write(ROOT / name, name)
+        for member in sorted(members):
+            archive.write(repo / member, "ip_repo/" + member)
+        for name in sorted(report["inputs"]):
+            if name.startswith(("docs/", "README", "contracts/")):
+                archive.write(ROOT / name, name)
+        for filename in report["outputs"].values():
+            path = Path(filename)
+            if not embed or path != primary:
+                archive.write(path, "docs/" + path.name)
+        archive.write(ROOT / "contracts/design.toml", "contracts/design.toml")
+    consumer = out / "consumer"
+    consumer.mkdir()
+    with zipfile.ZipFile(candidate) as archive:
+        archive.extractall(consumer)
+    for filename in report["outputs"].values():
+        path = Path(filename)
+        copy = consumer / ("ip_repo/doc" if embed and path == primary else "docs") / path.name
+        if copy.read_bytes() != path.read_bytes():
+            raise ValueError("Extracted Product Guide mismatch")
+    run(consumer, out / "consumer.log", args + ["consume"], "IP_IMPORTED_PASS")
+    (out / "releases").mkdir()
+    candidate.rename(out / "releases" / PRODUCT)
+    print("CLEAN_CONSUMER_PASS")
+
+
+if __name__ == "__main__":
+    output = Path(os.environ["FPGA_FLOW_OUTPUT_DIR"]).resolve(strict=True)
+    if sys.argv[1:] == ["host"]:
+        host(output)
+    elif sys.argv[1:] in (["sim"], ["route"], ["package"]):
+        os.environ["TMPDIR"] = str(output)
+        vivado_bin = Path(shutil.which(os.environ.get("VIVADO_BIN", "vivado")) or "vivado").resolve(strict=True)
+        {"sim": simulation, "route": route, "package": package}[sys.argv[1]](output, vivado_bin)
+    else:
+        raise SystemExit("expected host, sim, route or package")

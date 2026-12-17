@@ -1,0 +1,6 @@
+/build/
+.Xil/
+__pycache__/
+*.jou
+*.log
+fpga-flow.local.toml

@@ -1,0 +1,12 @@
+{
+  "signal": [
+    {"name":"ACLK",         "wave":"01010101"},
+    {"name":"enable",       "wave":"0.1....."},
+    {"name":"TVALID",       "wave":"1......."},
+    {"name":"TREADY",       "wave":"0...1..."},
+    {"name":"TDATA",        "wave":"=.....=.", "data":["A","B"]},
+    {"name":"TLAST",        "wave":"1.....0."},
+    {"name":"packet_count", "wave":"=.....=.", "data":["0","1"]}
+  ],
+  "config": {"hscale":2}
+}

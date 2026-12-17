@@ -114,7 +114,7 @@ WIDTH = [8, 16]
                 video["settings"] = ip.options(spec, dict(DIRECTION=1) | override)
                 ip.validate_set(entries)
 
-    def test_official_pair(self):
+    def test_catalog_pair(self):
         entries = {k: dict(spec=v, settings=ip.options(v, {})) for k, v in ip.catalog().items()}
         ip.validate_set(entries)
         monitor = next(x for x in entries.values() if x["spec"]["role"] == "pcm_monitor")

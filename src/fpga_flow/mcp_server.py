@@ -54,6 +54,43 @@ def create_server(config_path: str | Path):
     )
 
     @server.tool()
+    def ip_design_review() -> str:
+        """Review declared IP contracts. Does not inspect hardware or prove RTL."""
+        from .ip_lifecycle import design
+        return _json(design(project_config))
+
+    @server.tool()
+    def ip_acceptance_status() -> str:
+        """Check recorded IP evidence without launching new tests."""
+        from .ip_lifecycle import acceptance
+        return _json(acceptance(_load_engine(project_config), "status"))
+
+    @server.tool()
+    def ip_docs_review() -> str:
+        """Check IP documentation and list manual review items without rendering or writing."""
+        from .ip_docs import run_docs
+        return _json(run_docs(project_config, "review"))
+
+    @server.tool()
+    def ip_delivery_plan() -> str:
+        """Inspect the IP artifact selection policy without creating a release."""
+        from .ip_delivery import delivery_plan
+        return _json(delivery_plan(_load_engine(project_config).profile))
+
+    @server.tool()
+    def knowledge_search(term: str) -> str:
+        """Search bundled engineering guidance."""
+        from .knowledge import query
+        return _json(query("search", term))
+
+    @server.tool()
+    def knowledge_recommend() -> str:
+        """Suggest engineering patterns matching this project's IP features."""
+        from .ip_lifecycle import design
+        from .knowledge import query
+        return _json(query("recommend", features=design(project_config)["features"]))
+
+    @server.tool()
     def ip_catalog() -> str:
         """List pinned IP pairs and their supported parameters."""
         from .ip_manager import catalog
@@ -233,7 +270,7 @@ def create_server(config_path: str | Path):
     async def amd_doc_search(query: str, version: list[str] | None = None,
                              family: list[str] | None = None, tool: list[str] | None = None,
                              limit: int = 5) -> str:
-        """Query the configured official AMD documentation search provider."""
+        """Query the configured AMD documentation search provider."""
         from .ross_bridge import search_amd_documentation
         return _json(await search_amd_documentation(query, version=version, family=family,
                                                     tool=tool, limit=limit))

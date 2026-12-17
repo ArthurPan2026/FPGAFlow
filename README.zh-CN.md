@@ -2,11 +2,13 @@
 
 [English](README.md) · **简体中文**
 
+FPGAFlow 是独立项目。文中的厂商名称用于说明适配的工具和接口。
+
 FPGAFlow 用项目清单描述 FPGA 工程的构建、测试和板卡部署流程。开发者和自动化工具可以从同一份清单执行任务，查看每次运行使用的输入、产物和验证结果。
 
 ## 版本与主要功能
 
-[v1.4.1](CHANGELOG.zh-CN.md) 支持 EmbeddedVideoIP V2.1 的 TX、RX 和 DVI 配置，安装时核对硬件和驱动包的 SHA-256。下载已发布的安装包请访问 [GitHub Releases](https://github.com/ArthurPan2026/FPGAFlow/releases)。
+当前源码对应 [v1.5.0](CHANGELOG.zh-CN.md)，包含 [Vivado IP 开发与交付](docs/ip-development.zh-CN.md)。已发布的版本以 [GitHub Releases](https://github.com/ArthurPan2026/FPGAFlow/releases) 为准，请使用与安装版本对应的说明。
 
 - 盘点工程，检查工具链，预览阶段依赖和执行计划。
 - 复用通过指纹校验的构建产物，协调跨项目工作区及共享板卡。
@@ -105,11 +107,11 @@ MCP 工具覆盖项目盘点、清单预览与应用、`doctor`、快速迭代/�
 - [Agent 技能说明](.agents/skills/fpga-flow/SKILL.md)
 - [更新日志](CHANGELOG.zh-CN.md)
 
-## 官方 IP 目录
+## FPGAFlow 内置 IP 目录
 
 [EmbeddedAudioIP](https://github.com/ArthurPan2026/EmbeddedAudioIP) · [EmbeddedVideoIP](https://github.com/ArthurPan2026/EmbeddedVideoIP)
 
-使用 1.4.1 内置的官方目录。两个 IP 均可独立使用，移除其中一个参数即可单独安装。
+使用 FPGAFlow 维护的目录。两个 IP 均可独立使用，移除其中一个参数即可单独安装。
 
 也可以将[依赖声明示例](examples/ip-catalog/fpga-ip.toml)放在工程根目录，运行 `fpga-flow ip sync`。版本和参数必须与现有锁一致。
 
@@ -138,3 +140,5 @@ python3.15 -m build
 ## 许可
 
 本项目采用 Apache-2.0 许可证，详见 [LICENSE](LICENSE)。
+
+欢迎用于科研、教学与商业开发。详见[许可范围与第三方声明](src/fpga_flow/knowledge_data/fpga-flow-ip/FPGAFlow-NOTICES.txt)和[项目支持说明](docs/rights.zh-CN.md)。

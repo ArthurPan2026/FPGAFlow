@@ -1,0 +1,59 @@
+[[clocks]]
+name = "s_axis_aclk"
+constraint = "external"
+frequency_hz = 100000000
+may_stop = false
+
+[[clocks]]
+name = "m_axis_aclk"
+constraint = "external"
+frequency_hz = 125000000
+may_stop = false
+
+[[resets]]
+name = "aresetn"
+clock = "s_axis_aclk"
+active = "low"
+release = "sync"
+
+[[resets]]
+name = "aresetn"
+clock = "m_axis_aclk"
+active = "low"
+release = "sync"
+
+[[clock_relations]]
+from = "s_axis_aclk"
+to = "m_axis_aclk"
+relationship = "asynchronous"
+
+[[crossings]]
+id = "payload"
+source_clock = "s_axis_aclk"
+destination_clock = "m_axis_aclk"
+kind = "stream"
+implementation = "async_fifo"
+buffer = "queue"
+loss_allowed = false
+
+[[buffers]]
+name = "queue"
+width_bits = 34
+depth = 32
+input_rate_hz = 100000000
+output_rate_hz = 125000000
+initial_fill = 0
+relative_drift_ppm = 0
+backpressure = true
+rate_matching = "backpressure"
+
+[[transactions]]
+name = "beat"
+accepted_on = "s_axis_tvalid && s_axis_tready"
+completed_on = "m_axis_tvalid && m_axis_tready"
+reset_behavior = "discard_incomplete"
+
+[[requirements]]
+id = "REQ-001"
+description = "Deliver accepted data and framing in order under backpressure. Reset discards buffered beats."
+tests = ["sim"]

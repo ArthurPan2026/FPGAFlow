@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fpga-flow"
-version = "1.4.1"
+version = "1.5.0"
 description = "面向项目解耦的 AMD FPGA 构建、验证与板级部署编排工具"
 requires-python = ">=3.15"
 license = "Apache-2.0"
@@ -12,6 +12,7 @@ license-files = ["LICENSE"]
 
 [project.optional-dependencies]
 uart = ["pyserial>=3.5"]
+docs = ["markdown-it-py>=4,<5", "weasyprint>=69,<70", "Pillow>=11"]
 mcp = ["mcp>=2.3,<3"]
 
 [project.scripts]
@@ -21,4 +22,10 @@ fpga-flow = "fpga_flow.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-fpga_flow = ["schema/*.json", "profiles/*.toml", "catalog/*.toml"]
+fpga_flow = [
+    "schema/*.json", "profiles/*.toml", "catalog/*.toml", "ip_templates/*.in",
+    "knowledge_data/*.toml", "knowledge_data/fpga-flow-ip/*.md",
+    "knowledge_data/fpga-flow-ip/*.txt",
+    "knowledge_data/fpga-flow-ip/references/*.md",
+    "knowledge_data/fpga-flow-ip/assets/*",
+]

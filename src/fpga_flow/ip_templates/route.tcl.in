@@ -1,0 +1,30 @@
+# Reference OOC run. Board I/O delays and system constraints belong to the consumer.
+set part xc7z020clg400-1
+set_param general.maxThreads 4
+create_project -in_memory -part $part
+set_property XPM_LIBRARIES {XPM_FIFO XPM_CDC XPM_MEMORY} [current_project]
+read_verilog [lindex $argv 0]
+read_xdc [lindex $argv 1]
+synth_design -mode out_of_context -top [lindex $argv 2] -part $part
+opt_design
+place_design
+route_design
+report_route_status -file route_status.rpt
+report_utilization -file utilization.rpt
+report_timing_summary -report_unconstrained -file timing.rpt
+check_timing -verbose -file checks.rpt
+set clocks [get_clocks]
+if {[llength $clocks] != [lindex $argv 3]} {error "Clock count mismatch"}
+if {[llength $clocks] > 1} {
+    report_cdc -details -file cdc.rpt
+    report_clock_interaction -file interaction.rpt
+    report_bus_skew -file skew.rpt
+}
+foreach {kind key} {max wns_ns min whs_ns} {
+    set path [get_timing_paths -delay_type $kind -max_paths 1]
+    if {[llength $path] != 1} {error "Missing $kind timing path"}
+    set slack [get_property SLACK $path]
+    if {![string is double -strict $slack]} {error "Invalid slack"}
+    puts "OOC_METRIC $key $slack"
+}
+puts "OOC_ROUTED"

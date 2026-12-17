@@ -1,0 +1,104 @@
+FPGAFlow | Project scope and notices
+FPGAFlow | 项目说明与许可
+
+FPGAFlow is an independent engineering tool for FPGA development, testing
+and deployment. The catalog is maintained by the project. Names identify
+compatible tools and interfaces without implying vendor endorsement.
+
+The Apache License 2.0 applies to FPGAFlow materials, including starter
+code and the standalone verifier. See FPGAFlow-LICENSE.txt. Keep the license
+and applicable notices when redistributing covered work, and identify
+modified files. Users choose the terms for their own contributions subject
+to applicable rights. External IP, drivers, toolchains, vendor-generated
+files, specifications and fonts retain their respective terms.
+
+The project welcomes lawful research, teaching and commercial development.
+Maintainers do not provide targeted assistance for unauthorized access,
+intentional damage or other unlawful activity. This describes support practice
+and does not change the license. Responsibility follows applicable law.
+
+Results cover the configurations and observations recorded. Check the target
+hardware and integration before deployment. Unless required by law or agreed
+in writing, FPGAFlow is supplied as is, without warranties. See sections 7
+and 8 of the license. Mandatory legal rights remain unaffected.
+
+FPGAFlow 是独立的 FPGA 工程工具，用于开发、测试与部署。内置目录由项目维护。
+厂商和接口名称用于说明适配范围，不表示厂商背书。
+
+FPGAFlow 提供的模板代码、独立校验脚本等材料采用 Apache License 2.0，
+详见 FPGAFlow-LICENSE.txt。再分发受许可约束的内容时，请随附许可证，
+保留适用声明并标明修改。用户可在自身享有的权利范围内决定新增内容的许可方式。
+外部 IP、驱动、工具链、厂商生成文件、标准原文和字体各自适用相应条款。
+
+本项目欢迎合法的科研、教学和商业开发。维护者不为未经授权的访问、蓄意破坏
+或其他违法活动提供针对性协助。这是项目支持原则，不改变开源许可。各方依法
+对自己的行为承担相应责任。
+
+测试结果适用于记录的配置与观测范围。部署前请结合目标硬件验证集成效果。
+除法律另有要求或另有书面约定外，FPGAFlow 按现状提供，不作保证。具体见
+许可证第 7、8 条，不影响法定权利。中文说明供参考。
+
+Names and external materials | 名称与外部材料
+
+AMD, Xilinx, Vivado, Vitis and Zynq identify products or marks of Advanced
+Micro Devices, Inc. Arm and AMBA are registered trademarks or trademarks of
+Arm Limited (or its subsidiaries) in the US and/or elsewhere. AXI identifiers
+refer to interfaces in the Arm AMBA family. Other names and marks belong
+to their respective owners. External references remain subject to their terms.
+
+Optional Python dependencies are installed separately. Review the licenses of
+the actual versions before bundling them. Draw.io and WaveDrom identify authoring
+tools or formats. The sample timing SVG uses project-authored vector geometry.
+No rendering engine, vendor toolchain or standalone font is bundled in the wheel.
+
+Default document fonts | 默认文档字体
+
+Noto Sans and Noto Sans CJK SC are available under the SIL Open Font License 1.1.
+https://openfontlicense.org/open-font-license-official-text/
+Check the actual fonts embedded by the rendering host. The following notice
+applies to DejaVu Sans Mono when used. Source: https://dejavu-fonts.github.io/
+
+Copyright (c) 2003 by Bitstream, Inc. All Rights Reserved.
+Bitstream Vera is a trademark of Bitstream, Inc.
+DejaVu changes are in public domain.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of the fonts accompanying this license ("Fonts") and associated
+documentation files (the "Font Software"), to reproduce and distribute the
+Font Software, including without limitation the rights to use, copy, merge,
+publish, distribute, and/or sell copies of the Font Software, and to permit
+persons to whom the Font Software is furnished to do so, subject to the
+following conditions:
+
+The above copyright and trademark notices and this permission notice shall
+be included in all copies of one or more of the Font Software typefaces.
+
+The Font Software may be modified, altered, or added to, and in particular
+the designs of glyphs or characters in the Fonts may be modified and
+additional glyphs or characters may be added to the Fonts, only if the fonts
+are renamed to names not containing either the words "Bitstream" or the word
+"Vera".
+
+This License becomes null and void to the extent applicable to Fonts or Font
+Software that has been modified and is distributed under the "Bitstream
+Vera" names.
+
+The Font Software may be sold as part of a larger software package but no
+copy of one or more of the Font Software typefaces may be sold by itself.
+
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT,
+TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL BITSTREAM OR THE GNOME
+FOUNDATION BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING
+ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE
+FONT SOFTWARE.
+
+Except as contained in this notice, the names of Gnome, the Gnome
+Foundation, and Bitstream Inc., shall not be used in advertising or
+otherwise to promote the sale, use or other dealings in this Font Software
+without prior written authorization from the Gnome Foundation or Bitstream
+Inc., respectively. For further information, contact: fonts at gnome dot
+org.

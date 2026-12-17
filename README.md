@@ -2,11 +2,13 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
+FPGAFlow is an independent project. Vendor names identify the tools and interfaces it works with.
+
 FPGAFlow runs FPGA builds, tests and board deployments from a project manifest. Developers and automation share a dependency graph and can trace each run to its inputs, outputs and verification results.
 
 ## Features and version
 
-[v1.4.1](CHANGELOG.md) supports EmbeddedVideoIP V2.1 TX, RX and DVI configurations and verifies both archive hashes. Download packages from [GitHub Releases](https://github.com/ArthurPan2026/FPGAFlow/releases).
+This source tree documents [v1.5.0](CHANGELOG.md), including [Vivado IP development and delivery](docs/ip-development.md). Check [GitHub Releases](https://github.com/ArthurPan2026/FPGAFlow/releases) for published versions and use the documentation matching your installation.
 
 - Inventory existing projects, locate tools and preview stage dependencies.
 - Verify cached outputs, import shared IP across projects and lock shared boards.
@@ -89,11 +91,11 @@ Use `xsdb` with `amd.zynq.jtag`. Manage Vitis platforms and domains in project-o
 
 [UART](docs/uart-validation.md) · [Verification](docs/verification.md) · [Agent workflow](docs/agent-workflow.md) · [Architecture](docs/architecture.md) · [Workspaces](docs/workspaces.md) · [Agent skill](.agents/skills/fpga-flow/SKILL.md) · [Changelog](CHANGELOG.md)
 
-## Official IP catalog
+## FPGAFlow IP catalog
 
 [EmbeddedAudioIP](https://github.com/ArthurPan2026/EmbeddedAudioIP) · [EmbeddedVideoIP](https://github.com/ArthurPan2026/EmbeddedVideoIP)
 
-Use the official catalog shipped with 1.4.1. Omit either package for a standalone installation.
+Use the catalog maintained by FPGAFlow. Omit either package for a standalone installation.
 
 Alternatively, place the [dependency manifest](examples/ip-catalog/fpga-ip.toml) in the project root and run `fpga-flow ip sync`. Existing locked versions and settings must agree.
 
@@ -120,3 +122,5 @@ python3.15 -m build
 ```
 
 Licensed under [Apache-2.0](LICENSE).
+
+Research, teaching and commercial use are welcome. See [license scope and third-party notices](src/fpga_flow/knowledge_data/fpga-flow-ip/FPGAFlow-NOTICES.txt) and [project support](docs/rights.md).

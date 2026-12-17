@@ -1,0 +1,81 @@
+`timescale 1ns/1ps
+module tb;
+    bit s_axi_aclk, s_axi_aresetn;
+    always #5 s_axi_aclk = ~s_axi_aclk;
+    bit [11:0] s_axi_awaddr, s_axi_araddr;
+    bit [2:0] s_axi_awprot, s_axi_arprot;
+    bit [31:0] s_axi_wdata;
+    bit [3:0] s_axi_wstrb;
+    bit s_axi_awvalid, s_axi_wvalid, s_axi_bready, s_axi_arvalid, s_axi_rready;
+    wire s_axi_awready, s_axi_wready, s_axi_bvalid, s_axi_arready, s_axi_rvalid;
+    wire [1:0] s_axi_bresp, s_axi_rresp;
+    wire [31:0] s_axi_rdata;
+    ff_@NAME@ dut (.*);
+
+    task automatic write_reg(input int address, value, lanes, skew);
+        fork
+            begin
+                repeat (1+(skew>0 ? skew : 0)) @(negedge s_axi_aclk);
+                s_axi_awaddr = address;
+                s_axi_awvalid = 1;
+                do @(posedge s_axi_aclk); while (s_axi_awready !== 1'b1);
+                @(negedge s_axi_aclk);
+                s_axi_awvalid = 0;
+            end
+            begin
+                repeat (1+(skew<0 ? -skew : 0)) @(negedge s_axi_aclk);
+                s_axi_wdata = value;
+                s_axi_wstrb = lanes;
+                s_axi_wvalid = 1;
+                do @(posedge s_axi_aclk); while (s_axi_wready !== 1'b1);
+                @(negedge s_axi_aclk);
+                s_axi_wvalid = 0;
+            end
+        join
+        repeat (3) begin
+            @(negedge s_axi_aclk);
+            if (s_axi_bvalid !== 1'b1 || s_axi_bresp !== (address ? 2'b10 : 2'b00))
+                $fatal(1, "invalid B response");
+        end
+        s_axi_bready = 1;
+        @(negedge s_axi_aclk);
+        s_axi_bready = 0;
+        if (s_axi_bvalid !== 1'b0) $fatal(1, "stuck BVALID");
+    endtask
+    task automatic read_reg(input int address, expected);
+        @(negedge s_axi_aclk);
+        s_axi_araddr = address;
+        s_axi_arvalid = 1;
+        do @(posedge s_axi_aclk); while (s_axi_arready !== 1'b1);
+        @(negedge s_axi_aclk);
+        s_axi_arvalid = 0;
+        repeat (3) begin
+            @(negedge s_axi_aclk);
+            if (s_axi_rvalid !== 1'b1 || s_axi_rdata !== expected ||
+                s_axi_rresp !== (address ? 2'b10 : 2'b00))
+                $fatal(1, "invalid R response");
+        end
+        s_axi_rready = 1;
+        @(negedge s_axi_aclk);
+        s_axi_rready = 0;
+        if (s_axi_rvalid !== 1'b0) $fatal(1, "stuck RVALID");
+    endtask
+    initial begin
+        repeat (5) @(negedge s_axi_aclk);
+        s_axi_aresetn = 1;
+        read_reg(0,0);
+        write_reg(0,'h11223344,15,-3);
+        write_reg(0,'haabbccdd,5,4);
+        read_reg(0,'h11bb33dd);
+        write_reg(4,0,15,0);
+        read_reg(4,0);
+        read_reg(0,'h11bb33dd);
+        s_axi_aresetn = 0;
+        repeat (3) @(negedge s_axi_aclk);
+        s_axi_aresetn = 1;
+        read_reg(0,0);
+        $display("RTL_TEST_PASS");
+        $finish;
+    end
+    initial #10000 $fatal(1, "timeout");
+endmodule

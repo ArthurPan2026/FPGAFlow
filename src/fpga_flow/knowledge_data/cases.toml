@@ -1,0 +1,492 @@
+# Reusable design guidance. Keep project observations in the project's own evidence.
+[BUILD-007]
+title = "验证独立工程的仓库边界与配置作用域"
+principle = "可独立发布的组件需要明确的源码根目录、构建目录和配置来源。上层仓库或主机级覆盖可能引入隐含依赖。"
+kind = "diagnosis"
+stage = "architecture"
+features = ["workspace", "packaging", "release"]
+when = "将可复用组件从工具或应用中拆出，或者相同工具用于多个不同工作流。"
+check = "核对版本控制根目录和生效配置。在不引用原工作树的独立目录中执行计划与构建，确认输入、输出和运行记录归属正确。遇到未知阶段时先检查覆盖文件的作用域。"
+boundary = "共享工具链和显式依赖可以保留。单仓多组件按约定核对组件边界，不能自动改写其他工程的主机设置。"
+
+[TEST-002]
+title = "联合判断运行结果、检查器结论和工具诊断"
+principle = "测试台的通过标记只覆盖自身断言，底层模型或仿真器仍可能报告独立错误。"
+kind = "pattern"
+stage = "verification"
+features = ["simulation", "verification", "asynchronous_fifo"]
+when = "仿真器、模型和测试台能够分别产生通过标记、错误或断言失败。"
+check = "同时检查退出码、独立通过标记和完整诊断。注入通过标记与模型错误并存、标记缺失、进程异常退出及正常完成四种场景。"
+boundary = "预期拒绝测试要核对具体错误及来源。命令回显、注释和预期诊断不应当作实际通过或意外失败。"
+
+[BUILD-006]
+title = "从空输出目录验证传递依赖"
+principle = "计划列出的依赖必须能由执行器实际生成，否则已有缓存会掩盖不完整的构建流程。"
+kind = "pattern"
+stage = "delivery"
+features = ["release", "packaging", "cache"]
+when = "顶层目标依赖多级生产或验证阶段，日常开发复用已有产物。"
+check = "在独立空目录只请求最终目标，核对全部必要前置阶段的执行和输出身份。再次运行验证复用，改动一个上游输入确认相应下游失效。"
+boundary = "外部预制依赖应按约定校验来源。禁止隐式执行烧写或发布，也不应删除用户工作区来模拟空缓存。"
+
+[VIDEO-001]
+title = "采集比例异常先隔离图像缩放位置"
+principle = "几何失真可能发生在源端、格式协商或显示缩放的任一环节，逐段隔离才能确定责任边界。"
+kind = "diagnosis"
+stage = "board"
+features = ["capture"]
+when = "显示图形变宽、裁剪或黑边，且链路经过采集器或合成器。"
+check = "固定源端，记录有效区、像素宽高比、AVI 和采集协商尺寸。只改变一个采集设置比较几何标记。"
+boundary = "有效区尺寸正确不能证明像素比例或元数据正确。将格式标识与实际像素宽高比分开核对。"
+
+[DDC-001]
+title = "按访问阶段区分 EDID 失败"
+principle = "能力查询要区分传输失败、数据无效和有效数据明确表示不支持。"
+kind = "diagnosis"
+stage = "verification"
+features = ["edid", "ddc", "hdmi"]
+when = "底层 DDC 失败被上层解释为无音频能力。"
+check = "按段号、从地址和访问顺序记录事务。分别注入段选择失败、数据读取失败、校验和错误及合法的能力缺失。"
+boundary = "不能忽略所有 NACK。按请求段与所用协议版本决定是否可以省略指定操作。"
+
+[DDC-002]
+title = "热插拔遗留的 IIC 总线忙"
+principle = "设备重新连接后，控制器状态、物理总线状态与缓存的设备信息可能分别失效。"
+kind = "diagnosis"
+stage = "board"
+features = ["ddc", "i2c"]
+when = "插拔前可以访问，插拔后读事务无法启动。"
+check = "先对比 SDA/SCL 线路与控制器忙状态，分别测试超时恢复、重试次数和旧能力信息失效。"
+boundary = "总线恢复须考虑是否另有主机在使用，不能把数据损坏和设备明确拒绝也当成总线卡死。"
+
+[PCM-001]
+title = "验证 PCM 有效位、符号与增益"
+principle = "有效位对齐、符号扩展和声道映射必须在量化与增益处理前后保持一致。"
+kind = "diagnosis"
+stage = "verification"
+features = ["pcm", "audio", "i2s"]
+when = "音频有能量但音量、声道或极性异常。"
+check = "注入左正右负、单独一侧非零和近满量程测试向量。逐级重建有效位与符号，比较线性振幅及峰值。"
+boundary = "验证音量须使用已知非零输入。采集端自动增益可能改变模拟测量，优先比较数字样本。"
+
+[PCM-002]
+title = "定位保持型音源的瞬态爆音"
+principle = "样本保持方式与滤波器内部状态会影响起停瞬态，应分别检查稳态和过渡过程。"
+kind = "diagnosis"
+stage = "board"
+features = ["audio", "pcm", "i2s"]
+when = "音源端持续保持样本或声音只在切换、起音时异常。"
+check = "保存处理前后同段波形，逐级对照直流偏移、削顶、饱和与静音过渡。互换声道判断噪声跟随数据还是物理端口。"
+boundary = "整体改进不能单独归因给某级滤波。标准 PCM 源可绕过保持型音源前端，评估新增延迟。"
+
+[DIAG-001]
+title = "用交叉试验隔离固件与 RTL"
+principle = "跨软硬件定位时一次只改变一个因素，用首个可复现的分歧缩小范围。"
+kind = "diagnosis"
+stage = "verification"
+features = ["firmware", "cpu", "dma"]
+when = "少数负载失败，已有通用回归通过。"
+check = "固定输入，替换单一固件、参考模型或时钟模式并对照最早分叉的事务，提取不含私有素材的最小用例。"
+boundary = "参考模型也可能共享错误假设。不要根据样本名、地址或标志位特判掩盖问题。"
+
+[RESET-001]
+title = "区分冷启动、局部复位和系统复位"
+principle = "复位边界决定事务和状态的寿命，跨边界的旧事件需要明确的处理策略。"
+kind = "diagnosis"
+stage = "board"
+features = ["reset", "multiple_clocks", "clock_stop", "interrupts"]
+when = "热重启行为与冷启动不同，或跨域事务可以在复位后抵达。"
+check = "列出每个复位覆盖的寄存器、队列和外设，分别验证源端、目的端与同时复位后的首个事务及迟到事件。"
+boundary = "单时钟裸 IP 不要求处理器测试。允许保留的状态按契约单列，别默认清空全部存储器。"
+
+[RESET-002]
+title = "在实际连接中检查复位极性"
+principle = "复位的实际有效电平由连接逻辑和参数共同决定，释放条件也受时钟可用性约束。"
+kind = "pattern"
+stage = "architecture"
+features = ["reset", "clock_stop", "multiple_clocks", "packaging"]
+when = "复位由参数、反相器、逻辑组合或 BD 中的常量决定。"
+check = "对展开后的常量和极性列真值表。覆盖未锁定、停钟、锁定后本域释放及首个有效事务，检查异常时输出安全状态。"
+boundary = "端口名不足以证明有效电平。同步复位不能依赖已停止的目标时钟完成立即清除。"
+
+[PERF-001]
+title = "分开计量生产、提交和实际消费"
+principle = "稳态吞吐由最慢的有效服务环节决定，重复输出不能计作新增工作量。"
+kind = "diagnosis"
+stage = "verification"
+features = ["throughput", "video", "dma"]
+when = "提高数据通路频率后，有效吞吐量没有相应改善。"
+check = "固定工作负载，分别计量生成、复制、排队、硬件接受和实际消费，用唯一序号排除重复。改变单次传输量而保持请求频率再测。"
+boundary = "流水线总延迟与稳态启动间隔不同。只统计接口活动可能掩盖数据重放。"
+
+[TXN-001]
+title = "定义事务所有者和最终生效事件"
+principle = "每个事务应具有明确的所有者、提交边界和可观察的完成条件。"
+kind = "pattern"
+stage = "architecture"
+features = ["transactions", "dma", "runtime_configuration"]
+when = "一个消费者可能收到多个提交者的请求，或软件要等待外部生效。"
+check = "列出生产、请求、接受、提交、消费五个观测点，限定谁可以发起和取消。让旧会话请求在新会话首次提交时迟到。"
+boundary = "接口只保证排队时，另设消费确认或限制完成声明，不能用超时直接宣称外部成功。"
+
+[FRAME-001]
+title = "完整覆盖与复位后旧描述符"
+principle = "只有覆盖范围和所属会话均匹配，完成事件才能使描述符生效。"
+kind = "diagnosis"
+stage = "verification"
+features = ["frame", "descriptors"]
+when = "有帧缓存、地址游标或完整包描述符。"
+check = "注入跳地址、重复、仅末拍、缺首拍、复位后旧完成信号。检查描述符有效位、代次、覆盖范围与错误上报。"
+boundary = "乱序协议需事务号或覆盖跟踪，合法乱序不能当作数据缺失。"
+
+[AXIS-001]
+title = "带帧语义的流在背压期间保持配置一致"
+principle = "若要求保留已接受的帧，影响帧解释的配置应随帧绑定并在停顿期间保持一致。"
+kind = "pattern"
+stage = "architecture"
+features = ["runtime_configuration", "frame", "stream"]
+requires = ["runtime_configuration", "frame", "stream"]
+when = "存在缓冲、帧语义和运行时配置更新。"
+check = "比较帧首入队、等待、出队及帧中更新。若契约规定保留旧帧，验证旧帧完整、新帧使用新配置，截短旧帧仍会报错。"
+boundary = "先排空或明确丢弃旧事务也是合法选择。无帧语义的流无需绑定 SOF。"
+
+[AXIS-002]
+title = "停止生产与排空流水线是不同事件"
+principle = "停止产生新数据后，队列和流水线仍可能保有未交付的事务。"
+kind = "pattern"
+stage = "verification"
+features = ["stream", "dma", "runtime_configuration"]
+when = "动态切换、重配置或暂停时可能有在途数据。"
+check = "在末拍加背压，区分源停止、末拍握手、队列排空和配置生效，核对暂停期间有效数据与边带稳定。"
+boundary = "如果接口明确支持取消，应检查丢弃计数和恢复边界，无需强制排空。"
+
+[TXN-002]
+title = "同拍写入、快照与提交的守恒"
+principle = "同一周期接收和提交时，只能移除属于本次提交的事务，新增数据必须有明确去向。"
+kind = "diagnosis"
+stage = "verification"
+features = ["transactions", "buffers", "stream", "pcm"]
+when = "暂存、提交、回滚或取消与新输入可能同周期发生。"
+check = "定向交错写入、快照、接受、最终消费和取消。用唯一序号核对输入等于已消费、仍在途与明确丢弃的总和。"
+boundary = "一个样本在多个位置有副本时仅按所有者计数。提交时刻由接口契约决定，预取和最终消费可能不同步。"
+
+[MODE-001]
+title = "切换模式时保留确认与失败出口"
+principle = "配置请求、内部生效和外部确认可以发生在不同时间，失败时要能恢复。"
+kind = "decision"
+stage = "architecture"
+features = ["runtime_configuration", "clock_stop"]
+when = "运行中改变时钟或工作模式，用户或外部设备可能无法确认。"
+check = "区分请求、硬件应用、外部确认和失败状态。分别注入锁定失败、确认超时及回退失败，验证可重新发起请求。"
+boundary = "用户交互与安全默认模式属于消费工程，通用 IP 需要暴露足够的状态和恢复接口。"
+
+[DATA-001]
+title = "区分不存在、读取失败和内容损坏"
+principle = "缺失、访问失败和内容损坏需要不同处置，写入前须确认已有数据的状态。"
+kind = "pattern"
+stage = "delivery"
+features = ["release", "cache", "packaging", "storage"]
+when = "导入包、恢复缓存或替换证据前需要信任已有内容。"
+check = "只读验证长度、摘要、清单和依赖，注入短读、权限错误和截断。校验新副本后原子替换，失败保留原数据。"
+boundary = "访问错误不得触发初始化，恢复操作须保留原始数据。"
+
+[TIME-001]
+title = "数据连续时仍需检查最坏服务间隔"
+principle = "平均吞吐量无法说明每次服务都满足最大间隔和截止时间。"
+kind = "diagnosis"
+stage = "verification"
+features = ["audio", "pcm", "hdmi", "throughput"]
+when = "协议约束抖动、最大间隔或每帧期限。"
+check = "以接收端认可的服务事件为准，分别记录序号连续性、平均间隔、最大间隔和协议开销，覆盖最低服务能力与最高请求率的组合。"
+boundary = "限值由当前模式的协议或服务契约给出。允许无期限背压的接口须先明确等待时间的上界。"
+
+[MODEL-001]
+title = "在公开输出独立重建协议状态"
+principle = "从公开接口独立重建预期行为，可以发现内部观测点之后引入的错误。"
+kind = "pattern"
+stage = "verification"
+features = ["stream", "protocol", "hdmi", "serial"]
+when = "内部观测点可能绕过末级编码、时序、量化或复用。"
+check = "按公开契约独立解码输出，注入缺字符、错相位与边界合法向量，确保检查器能区分。"
+boundary = "内部探针仍可用于定位。数字模型通过不等同外部物理测量。"
+
+[FORMAL-001]
+title = "检查形式化空证明与符号输入"
+principle = "断言前提不可达时，证明成功可能没有检查任何目标行为。"
+kind = "diagnosis"
+stage = "verification"
+features = ["formal"]
+when = "更换前端、宏、黑盒或约束，模型极小或证明异常迅速。"
+check = "确认 DUT 层次、符号源、有效断言与假设。覆盖复位释放、正常事务和极端路径，让已知坏变体命中原断言。"
+boundary = "单元数只提供线索。可达性不能替代安全性证明，有界结论注明深度，活性注明公平性假设。"
+
+[FORMAL-002]
+title = "区分性质写错与真实 RTL 反例"
+principle = "反例的解释依赖采样时刻、环境假设和状态初始化，先确认性质准确表达了需求。"
+kind = "diagnosis"
+stage = "verification"
+features = ["formal"]
+when = "反例集中在初始态、模式切换或流水线延迟附近。"
+check = "对齐采样沿与历史寄存器有效性，分类为实现、性质、模型、观察时刻或规格歧义。改动假设后再验证合法路径可达且真实错误仍被拒绝。"
+boundary = "不能仅为消除反例屏蔽整个切换窗口。若需求未规定初始化行为，先明确契约。"
+
+[MEAS-001]
+title = "频率估计与计数窗量化"
+principle = "门控计数的分辨率受窗口长度限制，绝对准确度还取决于参考时基。"
+kind = "diagnosis"
+stage = "board"
+features = ["counters", "throughput", "clock_measurement"]
+when = "短时间内事件频率略高或略低。"
+check = "保留原始整数计数和时间基准，计算一个事件除以窗口时长的分辨率，纳入时基误差，必要时改测同类边沿之间的时间。"
+boundary = "单窗口不能证明长期漂移或绝对精度。帧首次数不等同新内容次数。"
+
+[MEAS-002]
+title = "计数器回绕与一致性快照"
+principle = "模计数的真实增量必须小于模数，相关计数还应取自同一观测时刻。"
+kind = "diagnosis"
+stage = "architecture"
+features = ["counters"]
+when = "通过窄寄存器或分次读取进行性能判断。"
+check = "核对位宽、最大事件率和最长采样间隔。测试回绕、清零、零分母及阈值两侧，分子分母同拍快照并扩展乘法位宽。"
+boundary = "模减只能恢复小于计数模数的真实增量。饱和计数器需单独报告饱和状态。"
+
+[CLOCK-001]
+title = "明确参考源的独立程度"
+principle = "时钟独立性取决于参考源及派生关系，标称频率无法说明两路时钟的相关性。"
+kind = "pattern"
+stage = "board"
+features = ["multiple_clocks", "clock_measurement", "board"]
+when = "验证异步跨域、时钟恢复或长期频偏容忍。"
+check = "画出晶振、派生时钟与测量基准的共同祖先。分别记录相位、频偏、窗口、停钟、绝对或相对测量。"
+boundary = "异步相位扫测无法覆盖所有物理亚稳行为。双晶振相对测量不能证明绝对准确度。"
+
+[TEST-001]
+title = "分开统计产品、对照与负例"
+principle = "测试意图和预期判定应在运行前确定，产品、对照和故障注入结果分别汇报。"
+kind = "decision"
+stage = "verification"
+features = ["release", "verification", "formal"]
+when = "同一测试命令覆盖产品配置、实验性变体和故意损坏的输入。"
+check = "运行前锁定类别、判定和失败原因。对预期拒绝校验具体原因，保留每类原始结果与缺失项。"
+boundary = "工具崩溃不是负例通过。不得事后把产品失败改为探索性比较。"
+
+[PPA-001]
+title = "用代表性负载筛掉局部优化回归"
+principle = "局部优化可能把成本转移到其他模块，应在相同负载下评估端到端收益。"
+kind = "decision"
+stage = "implementation"
+features = ["timing", "throughput", "optimization"]
+when = "优化目标涉及资源、频率、能耗和任务延迟的权衡。"
+check = "保留原设计，固定负载、器件和工具选项。先比较功能与周期，再比较实现面积、时序和系统实测收益。"
+boundary = "局部面积下降不证明用户任务更快。用户可明确选择为面积接受一定的性能代价。"
+
+[PPA-002]
+title = "布局布线前验证实验结构存在"
+principle = "验证结构性优化前，先确认目标结构在实际被测路径中存在。"
+kind = "pattern"
+stage = "implementation"
+features = ["timing", "optimization", "clock_resources"]
+when = "执行有明确结构假设的昂贵对照实验。"
+check = "记录预期原语、连接和路径组。综合后检查差异，若目标结构缺失则停止无效对照并检查重映射。"
+boundary = "普通产品构建允许等价优化。物理布局假设通常仍要等相应物理阶段才能检验。"
+
+[BUILD-001]
+title = "工程入口与真实编译集合"
+principle = "可复现构建依赖实际参与编译的输入及顺序，目录清单不足以确认依赖。"
+kind = "pattern"
+stage = "architecture"
+features = ["vivado"]
+when = "接入已有 Vivado IP 或迁移 Tcl 与 XPR 入口。"
+check = "选定一个权威入口，核对实际编译顺序、include、宏、约束作用域、生成头与外部 IP，最后在干净目录验证。"
+boundary = "不能仅凭目录名推断哪些文件参与综合。定制 Tcl 的动态依赖无法静态确认时标明未知。"
+
+[BUILD-002]
+title = "按实际依赖决定哪些阶段重跑"
+principle = "复用范围由输入依赖及产物身份决定，文件类型只能提供线索。"
+kind = "pattern"
+stage = "implementation"
+features = ["cache", "firmware", "ps_driver"]
+when = "评估变更范围和增量构建机会。"
+check = "展开源文件、生成输入和共享契约的依赖边，说明每个阶段复用或失效的原因。"
+boundary = "按扩展名跳过不可靠。文档也可能被打包阶段消费。"
+
+[BUILD-003]
+title = "跨工作区追溯 IP 产物"
+principle = "跨工作区复用必须能从消费端实际加载的内容追溯至生产输入及其验证范围。"
+kind = "diagnosis"
+stage = "delivery"
+features = ["cache", "workspace", "packaging"]
+when = "消费工程引用的发布包来自其他工作区。"
+check = "沿元数据、包摘要和输入身份定位生产者，再核对实际导入树、配置与工具版本。"
+boundary = "相同包不等于相同验证范围。无生产记录时不要自动推断来源。"
+
+[BUILD-004]
+title = "减少单次调度中的重复哈希"
+principle = "重复校验的优化应限定在输入快照有效的时间内，并覆盖并发修改风险。"
+kind = "pattern"
+stage = "implementation"
+features = ["cache", "deployment"]
+when = "性能剖析表明同次操作重复校验相同记录。"
+check = "复用一次操作内稳定的校验快照，在关键文件实际使用前后重验摘要。注入执行期间的替换测试。"
+boundary = "不能跨操作无限信任缓存，更不能只依据时间戳判定关键产物身份。"
+
+[BUILD-005]
+title = "调度节点与真正运行的工具分开记录"
+principle = "调度记录与工具执行记录分开统计，才能准确计算复用率和实际耗时。"
+kind = "diagnosis"
+stage = "implementation"
+features = ["workspace", "cache"]
+when = "评估是否重复构建或统计节省的时间。"
+check = "区分调度、工具启动、复用、重审与跳过。用运行 ID、命令和日志检查实际行为。"
+boundary = "并发任务的用时不能直接相加当作墙钟时间。"
+
+[RELEASE-001]
+title = "对验收镜像和发行包核验身份"
+principle = "验收结论只适用于与被测对象身份和配置一致的交付物。"
+kind = "pattern"
+stage = "delivery"
+features = ["release", "board", "packaging"]
+when = "将测试结果归属给待发布的版本。"
+check = "核对源码、生成配置、器件、软件、实际加载文件、传输记录和 SHA-256。正式包在干净环境独立安装。"
+boundary = "仅版本号或相同文件名不足以认领结果。纯文档修订未影响被测输入时可保留原硬件证据。"
+
+[BOARD-001]
+title = "区分烧写、回读、断电启动和业务验证"
+principle = "写入成功、内容一致、冷启动成功与功能正常需要不同的证据。"
+kind = "decision"
+stage = "board"
+features = ["board", "deployment"]
+when = "交付镜像依赖上电时的外部硬件状态。"
+check = "记录镜像摘要、板卡、启动方式、每项实际执行结果与时间。用户只要求烧写时明确未验证项。"
+boundary = "独立 IP 通常不承担冷启动。没有授权时不执行持久烧写或远程发布。"
+
+[DOC-001]
+title = "核对架构图、参数和打包结果"
+principle = "接口文档和图示应与交付组件的实际参数、拓扑及可见接口一致。"
+kind = "pattern"
+stage = "delivery"
+features = ["packaging", "documentation", "vivado"]
+when = "准备用户手册、接线图和 IP 示例。"
+check = "从最终封装组件核对 VLNV、端口条件、参数合法域及驱动。对照 RTL 追踪时钟与数据箭头，渲染各语言版本。"
+boundary = "图源与 SVG 文字一致无法证明实际拓扑正确。示例须以正式包独立实例化。"
+
+[DOC-002]
+title = "按最终阅读尺寸检查 SVG 和 PDF 文字"
+principle = "等比例缩放同时缩小字体和线宽。矢量文字可放大，默认正文中的标签仍可能过小。"
+kind = "diagnosis"
+stage = "delivery"
+features = ["documentation", "svg", "pdf"]
+when = "宽幅框图、波形或多列统计图嵌入文档。"
+check = "将图源字号乘显示宽度再除以原始宽度作初筛，核对局部变换、字体回退和实际嵌入效果。优先移出长句、分离总览与细节，再试读网页及纸面。"
+boundary = "响应式重排和独立图纸需要分别评估。固定像素阈值不能替代实际阅读。"
+
+[DOC-003]
+title = "按对象核对双语图的标注和拓扑"
+principle = "标签集合无法识别位置互换。将对象与接口、方向和有效条件关联，才能区分翻译换行与错误接线。"
+kind = "pattern"
+stage = "verification"
+features = ["documentation", "diagrams", "translation"]
+when = "维护多语言架构图、接线图或归属不同模块的标签。"
+check = "逐项核对稳定标识、端口所属模块、箭头两端、角色和适用模式。用互换两个端口标签及反转一条边作负例，调整译文框宽作合法对照。"
+boundary = "图例和引出标注可以没有逻辑端点。抽象总线可省略反馈线，但要说明简化范围。"
+
+[DOC-004]
+title = "区分流程步骤、时钟边沿和事件计数"
+principle = "图形位置相邻不能确定延迟。名称相近的事件可能具有不同的触发边沿和观察位置。"
+kind = "decision"
+stage = "architecture"
+features = ["documentation", "timing_diagram"]
+when = "描述流水线、反压、缓存交接或状态计数。"
+check = "指定观察域、触发条件、计数单位与结果可见时刻。用停顿或取消分离接受、提交和消费，再按实际波形核对图注、接口表和两种语言的承诺。"
+boundary = "无周期承诺的纯操作指南可以只说明先后关系。独立时钟不能共用未经说明的周期编号。"
+
+[DOC-005]
+title = "区分产品约束、默认值与测试条件"
+principle = "同一个数值可能表示合法范围、默认配置、计算假设或一次测试输入，省略角色会让读者把个例当作保证。"
+kind = "pattern"
+stage = "delivery"
+features = ["documentation", "translation"]
+when = "发布参数、时钟、性能数据或兼容性结论。"
+check = "逐个核对对象、配置、量纲、数值、范围、限定词与证据。将示例值替换成另一种合法配置，检查表头、标题与译文能否仍然准确表达约束。"
+boundary = "若产品确实只支持一个数值，按契约注明固定要求并单独说明测试覆盖。"
+
+[ARCH-001]
+title = "把可选处理链放在合适的边界"
+principle = "决定处理功能归属时，应同时考虑上下游资源、吞吐、延迟与复用成本。"
+kind = "decision"
+stage = "architecture"
+features = ["audio", "video", "stream", "throughput"]
+when = "判断格式转换、缓存或速率适配应归属核心还是消费者。"
+check = "比较上游带宽、资源、延迟、通用消费者和维护成本，记录原决策与再次评估条件。"
+boundary = "若上下游已提供等效处理，先评估重复处理带来的带宽和延迟。"
+
+[TIMING-001]
+title = "将原语最小周期与常规时序分列"
+principle = "建立和保持裕量不能覆盖器件原语全部工作条件，需逐项核对其他限制。"
+kind = "pattern"
+stage = "implementation"
+features = ["timing", "clock_resources", "board"]
+when = "验收多配置 IP 的实现质量。"
+check = "按配置、器件速度等级和工具版本核查布线后 setup、hold、pulse width、周期、DRC、约束覆盖和例外端点。"
+boundary = "板测成功不消除已知违例。单一模式的限定结论也不应套用其他模式。"
+
+[CDC-001]
+title = "多位配置总线一致性与 CDC handshake"
+principle = "相关位必须作为一致的事务跨域，逐位同步可能让接收端读到混合值。"
+kind = "pattern"
+stage = "architecture"
+features = ["coherent_bus", "multiple_clocks"]
+requires = ["multiple_clocks", "coherent_bus"]
+when = "控制字跨异步域，目标必须一次看到一致值。"
+check = "定义源保持、请求、目的捕获、应答与下一次可提交时刻。覆盖连续写、单侧复位、目的停钟及恢复。对照目标版本 XPM_CDC_HANDSHAKE 使用条件。"
+boundary = "独立状态位可分别同步。高吞吐连续事务评估队列，不能只把相关位分别双触发同步。"
+
+[CDC-002]
+title = "区分稳定电平和不可丢事件"
+principle = "跨域同步方式取决于接收端需要最终状态还是每一次事件。"
+kind = "pattern"
+stage = "architecture"
+features = ["event", "level", "multiple_clocks", "clock_stop"]
+when = "源脉冲宽度、重复间隔或目标时钟状态不固定。"
+check = "稳定电平按目标时钟、变化率和可靠性预算选同步级。事件分析最小间隔、往返延迟和复位残值，必要时用握手、计数或异步队列。"
+boundary = "Toggle 多次翻转可互相抵消。无法背压且允许无限停钟时，有限缓存无法承诺无损。"
+
+[CDC-003]
+title = "CDC 结构、功能和物理约束分开核对"
+principle = "跨域结构、传输协议和物理路径约束分别需要验证，三者相互补充。"
+kind = "pattern"
+stage = "implementation"
+features = ["multiple_clocks", "asynchronous_fifo"]
+when = "存在跨域、生成时钟或 XDC 时序例外。"
+check = "核对实际时钟、端点和未约束路径，再查 report_cdc、握手断言、实现后偏斜和最大延迟。检查 set_clock_groups 是否覆盖更具体的 set_max_delay。"
+boundary = "结构报告不能证明协议正确。异步仿真不能证明物理时序。按当前器件和 Vivado 版本查 UG903、UG906。"
+
+[FIFO-003]
+title = "异步 FIFO 长期频偏与速率漂移"
+principle = "有限缓冲能够吸收有限突发，长期净速差需要背压、速率调节或明确的丢弃策略。"
+kind = "pattern"
+stage = "architecture"
+features = ["asynchronous_fifo", "rate_matching"]
+when = "独立输入输出时钟，源不能停或汇不能等待。"
+check = "按样本或握手拍统一速率，计算正负最坏频差。持续净流入用剩余空间除以速差，净流出用当前水位除以速差，另计突发和控制延迟。"
+boundary = "理想恒速仅给出边界估计。有限 FIFO 不能抵消持续速差，有背压、反馈调速或 ASRC 时按闭环重新分析。"
+
+[AXIS-003]
+title = "AXI4-Stream 反压期间数据与边带稳定"
+principle = "在允许背压的流接口上，发送端必须维持尚未完成握手的有效负载和边带信息。"
+kind = "pattern"
+stage = "verification"
+features = ["axi4_stream"]
+when = "实现带 READY 的 AXI4-Stream 接口。"
+check = "在每个时钟沿对 TVALID 与 TREADY 同时有效的传输记账，覆盖起始、末拍、中途和长时间停顿。未握手且未复位时保持有效数据与边带。"
+boundary = "内部预取可以前进，前提是外部承诺的负载不变。无 READY 接口应另行验证接收能力。"
+
+[AXIL-001]
+title = "AXI4-Lite 独立写通道与响应保持"
+principle = "写地址和写数据独立握手，必须正确配对并保证每次写操作只产生一次副作用。"
+kind = "pattern"
+stage = "verification"
+features = ["axi4_lite"]
+when = "使用独立 AW、W、B 通道写控制或状态寄存器。"
+check = "分别覆盖 AW 先到、W 先到和同拍有效。按实际握手配对，逐字节测试 WSTRB。在 BREADY 和 RREADY 暂停时检查响应保持，写副作用只触发一次。"
+boundary = "从机可等待两个通道同时有效再一起握手。不要强制先到通道必须立即接受。无字节写支持时按契约检查预期响应。"

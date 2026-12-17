@@ -1,0 +1,5 @@
+[[register]]
+name = "SCRATCH"
+offset = 0x00
+access = "RW"
+reset = 0x00000000

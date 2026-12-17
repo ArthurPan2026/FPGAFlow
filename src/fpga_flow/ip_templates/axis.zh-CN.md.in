@@ -1,0 +1,21 @@
+# @NAME@ · AXI4-Stream 异步桥
+
+在两个独立时钟域之间按序传输 32 位数据和边带信号。两侧时钟必须持续运行，上游须响应背压。复位会丢弃尚未输出的数据。
+
+## 接入 Vivado
+
+解压 `@NAME@-1.0.0-vivado.zip`，在 Vivado 的 IP 仓库设置中添加 `ip_repo` 目录，更新目录后选择 `local.example:user:@NAME@:1.0`。压缩包中的 `docs/product-guide.zh-CN.md` 提供连接方法与验证步骤。
+
+## 从源码构建
+
+在安装了 FPGAFlow 文档扩展、Python 3.15 和 Vivado 2025.2.1 的环境中，从源码仓库根目录执行以下命令。
+
+```sh
+fpga-flow validate --suite host
+fpga-flow ip docs review
+fpga-flow build --stage package --with-deps
+```
+
+主机检查核对源码和契约。构建依次执行仿真、独立实现、封装及独立工程导入。`CLEAN_CONSUMER_PASS` 表示新工程已生成 IP 目标文件。整机时序和板级行为须在目标系统中另行验证。
+
+本工程基于 FPGAFlow 示例模板。随包提供[模板许可](FPGAFlow-LICENSE.txt)及[第三方说明](FPGAFlow-NOTICES.txt)。

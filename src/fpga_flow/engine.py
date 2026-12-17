@@ -160,12 +160,20 @@ def _stage_contract(profile: FlowConfig, stage: StageConfig, target: str | None)
         }
     if profile.project_descriptor is not None:
         contract["project_context"] = project_context(profile.project_descriptor, stage.name)
+        if profile.project_descriptor.ip is not None:
+            from .ip_gates import metrics
+            contract["ip_metrics"] = metrics(profile).get(stage.name, [])
     return contract
 
 
 def _stage_input_hashes(profile: FlowConfig, stage: StageConfig) -> dict[str, str]:
     inputs = hash_inputs(profile.root, stage.inputs, require_matches=bool(stage.inputs))
     inputs.update(stage_external_hashes(profile, stage.external_inputs))
+    if getattr(profile.project_descriptor, "ip", None) is not None:
+        from .ip_gates import preflight
+        checked = preflight(profile)
+        inputs.update(checked["contracts"])
+        inputs.update(checked["constraints"])
     return dict(sorted(inputs.items()))
 
 
@@ -1256,6 +1264,9 @@ class FlowEngine:
                 } if self.profile.project_descriptor is not None else {}
                 concrete_outputs, _ = _expand_output_patterns(self.profile.root, output_paths(output_record, stage.outputs))
                 outputs = hash_artifacts(self.profile.root, concrete_outputs)
+                if getattr(self.profile.project_descriptor, "ip", None) is not None:
+                    from .ip_gates import evaluate
+                    evaluate(self.profile, stage.name, {**output_record, "outputs": outputs})
             except (FlowError, FingerprintError, OSError, ValueError) as exc:
                 raise FlowError("FLOW-OUTPUT-INVALID", str(exc)) from exc
             return self._complete_run(
@@ -1476,6 +1487,10 @@ class FlowEngine:
         deploy_barrier = deploy_barrier or set()
         execute_order = [name for name in ordered if name in set(execute_names)]
         execute_set = set(execute_order)
+        if (getattr(self.profile.project_descriptor, "ip", None) is not None
+                and any(self.profile.stages[n].kind in {"build", "deploy"} for n in execute_set)):
+            from .ip_gates import preflight
+            preflight(self.profile)
         for name in execute_order:
             stage = self.profile.stages[name]
             self._check_runner(stage)
@@ -1795,6 +1810,13 @@ class FlowEngine:
             self._check_side_effects(selected, allow_side_effects)
             order = topological_order(self.profile, selected)
             deployment_names = set(matching_deploy)
+            if getattr(self.profile.project_descriptor, "ip", None) is not None and not deploy:
+                # IP plans include transitive producers. A clean release must run them
+                # even when a required suite only names the last stage in a chain.
+                if any(self.profile.stages[name].kind == "deploy" for name in order):
+                    raise FlowError("FLOW-RELEASE-DEPLOY-BLOCKED", "IP release requires deployment")
+                self._check_side_effects(order, allow_side_effects)
+                selected = list(order)
 
             def depends_on_deployment(name: str) -> bool:
                 pending = list(self.profile.stages[name].needs)

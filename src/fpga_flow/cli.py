@@ -44,6 +44,18 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="action", required=True, parser_class=ChineseArgumentParser)
     from .ip_manager import parse_args as add_ip_commands
     add_ip_commands(subparsers)
+    for group, operations in (
+        ("knowledge", ["list", "show", "search", "recommend", "audit", "replay", "contribute"]),
+        ("skill", ["list", "info", "install", "doctor"]),
+    ):
+        item = subparsers.add_parser(group, help="Offline IP engineering guidance")
+        item.add_argument("operation", choices=operations)
+        item.add_argument("term", nargs="?", default="")
+        if group == "knowledge":
+            item.add_argument("--apply", action="store_true", help="Save a reviewed general principle locally")
+            item.add_argument("--replace", metavar="SHA256", help="Expected hash of a local entry to update")
+        item.add_argument("--root", type=Path)
+        item.add_argument("--json", action="store_true")
 
     def common(sub: argparse.ArgumentParser) -> None:
         sub._positionals.title = "位置参数"
@@ -578,18 +590,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.reuse_installed and (not args.workspace or args.action not in {"plan", "run"}):
         parser.error("--reuse-installed requires a workspace plan or run")
-    if args.action == "ip":
+    if args.action in {"ip", "knowledge", "skill"}:
         import zipfile
         import xml.etree.ElementTree as ET
-        from .ip_manager import execute
+        from .ip_lifecycle import execute
         from .locking import RunLockError
         try:
             result = execute(args)
-        except (OSError, ValueError, KeyError, TypeError, RunLockError, zipfile.BadZipFile, ET.ParseError) as exc:
+        except (OSError, ValueError, FlowError, KeyError, TypeError, RunLockError, zipfile.BadZipFile, ET.ParseError) as exc:
             print(json.dumps({"status": "failed", "error": str(exc)}, ensure_ascii=False))
             return 1
         print(json.dumps(result, ensure_ascii=False, indent=2))
-        return 0
+        return 1 if isinstance(result, dict) and result.get("status") in ("blocked", "failed") else 0
     workspace_path = getattr(args, "workspace", None)
     as_json = bool(getattr(args, "json_output", False))
     if workspace_path:

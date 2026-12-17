@@ -1,0 +1,52 @@
+`timescale 1ns/1ps
+module ff_@NAME@(
+    (* X_INTERFACE_PARAMETER = "ASSOCIATED_BUSIF s_axis, ASSOCIATED_RESET aresetn, FREQ_HZ 100000000" *)
+    input wire s_axis_aclk,
+    (* X_INTERFACE_PARAMETER = "ASSOCIATED_BUSIF m_axis, ASSOCIATED_RESET aresetn, FREQ_HZ 125000000" *)
+    input wire m_axis_aclk,
+    (* X_INTERFACE_PARAMETER = "POLARITY ACTIVE_LOW" *)
+    input wire aresetn,
+    input wire [31:0] s_axis_tdata,
+    input wire [0:0] s_axis_tuser,
+    input wire s_axis_tlast,
+    input wire s_axis_tvalid,
+    output wire s_axis_tready,
+    output wire [31:0] m_axis_tdata,
+    output wire [0:0] m_axis_tuser,
+    output wire m_axis_tlast,
+    output wire m_axis_tvalid,
+    input wire m_axis_tready
+);
+    // Shared reset, asynchronous assertion and local synchronous release.
+    (* ASYNC_REG = "TRUE" *) reg [2:0] src_reset_n, dst_reset_n;
+    always @(posedge s_axis_aclk or negedge aresetn)
+        if (!aresetn) src_reset_n <= 0;
+        else src_reset_n <= {src_reset_n[1:0], 1'b1};
+    always @(posedge m_axis_aclk or negedge aresetn)
+        if (!aresetn) dst_reset_n <= 0;
+        else dst_reset_n <= {dst_reset_n[1:0], 1'b1};
+
+    // The XPM reset is synchronous to wr_clk. Suppress both handshakes
+    // until the local synchronizer and the FIFO reset sequence have finished.
+    reg fifo_rst = 1'b1;
+    always @(posedge s_axis_aclk) fifo_rst <= !src_reset_n[2];
+    wire full, empty, wr_busy, rd_busy;
+    assign s_axis_tready = src_reset_n[2] && !fifo_rst && !wr_busy && !full;
+    assign m_axis_tvalid = dst_reset_n[2] && !rd_busy && !empty;
+    xpm_fifo_async #(
+        .FIFO_WRITE_DEPTH(32), .WRITE_DATA_WIDTH(34), .READ_DATA_WIDTH(34),
+        .READ_MODE("fwft"), .FIFO_READ_LATENCY(0), .USE_ADV_FEATURES("0000"),
+        .RELATED_CLOCKS(0), .CDC_SYNC_STAGES(3), .SIM_ASSERT_CHK(1)
+    ) queue (
+        .rst(fifo_rst), .sleep(1'b0), .injectsbiterr(1'b0), .injectdbiterr(1'b0),
+        .wr_clk(s_axis_aclk), .wr_rst_busy(wr_busy), .full(full),
+        .din({s_axis_tuser,s_axis_tlast,s_axis_tdata}),
+        .wr_en(s_axis_tvalid && s_axis_tready),
+        .rd_clk(m_axis_aclk), .rd_rst_busy(rd_busy), .empty(empty),
+        .dout({m_axis_tuser,m_axis_tlast,m_axis_tdata}),
+        .rd_en(m_axis_tvalid && m_axis_tready),
+        .prog_full(), .wr_data_count(), .overflow(), .almost_full(), .wr_ack(),
+        .prog_empty(), .rd_data_count(), .underflow(), .almost_empty(), .data_valid(),
+        .sbiterr(), .dbiterr()
+    );
+endmodule

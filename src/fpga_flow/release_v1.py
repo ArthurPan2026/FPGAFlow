@@ -24,12 +24,19 @@ def _state_dir(engine: FlowEngine) -> Path:
 
 
 def plan_release(engine: FlowEngine, version: str, *, target: str | None = None,
-                 include_optional: bool = False, task_id: str | None = None) -> dict[str, Any]:
+                 include_optional: bool = False, task_id: str | None = None,
+                 preview: bool = False) -> dict[str, Any]:
     if engine.profile.project_descriptor is None or engine.profile.project_manifest_schema_version != 2:
         raise ReleaseError("Stable releases require fpga-project.toml schema_version=2")
     if not version or not version.strip():
         raise ReleaseError("Release version must be non-empty")
     policy = dict(engine.profile.release_policy)
+    from .ip_gates import configured, matrix, preflight
+    ip = configured(engine.profile)
+    if ip:
+        target = target or engine.profile.default_target
+        if version != engine.profile.project_descriptor.project_version:
+            raise ReleaseError("Release version must match project.version")
     required = policy.get("required_suites", [])
     optional = policy.get("optional_suites", [])
     required_stages = policy.get("required_stages", [])
@@ -57,6 +64,10 @@ def plan_release(engine: FlowEngine, version: str, *, target: str | None = None,
         }
     delivery = dict(engine.profile.delivery_policy)
     artifacts = dict(delivery.get("artifacts", {}))
+    if ip:
+        from .ip_delivery import delivery_plan, producers
+        delivery_spec = delivery_plan(engine.profile)
+        artifacts = delivery_spec["artifacts"]
     if not artifacts and engine.profile.bundle is not None:
         artifacts = dict(engine.profile.bundle.artifacts)
     if not artifacts:
@@ -118,6 +129,14 @@ def plan_release(engine: FlowEngine, version: str, *, target: str | None = None,
         "skipped_optional_suites": [] if include_optional else list(optional),
         "commands_launched": False,
     }
+    if ip:
+        if any(engine.profile.stages[name].kind == "deploy" for name in rows):
+            raise ReleaseError("IP delivery cannot depend on deployment")
+        result["ip_acceptance"] = matrix(engine.profile, preflight(engine.profile), rows)
+        result["delivery_plan"] = delivery_spec
+        result["producers"] = producers(engine.profile, delivery_spec, rows)
+    if preview:
+        return result
     plan_path = _state_dir(engine) / "plans" / f"{plan_id}.json"
     plan_path.parent.mkdir(parents=True, exist_ok=True)
     plan_path.write_text(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
@@ -315,6 +334,15 @@ def execute_release_plan(engine: FlowEngine, plan_id: str, *, approval_id: str |
     old_source = plan.get("source_identity", {})
     if current_source.get("snapshot_sha256") != old_source.get("snapshot_sha256"):
         raise ReleaseError("Project inputs changed after release planning")
+    from .ip_gates import configured
+    ip = configured(engine.profile)
+    if ip:
+        expected = plan_release(engine, plan["version"], target=plan.get("target"),
+                                include_optional=plan["include_optional"], task_id=plan.get("task_id"),
+                                preview=True)
+        if expected.get("plan_id") != plan_id:
+            raise ReleaseError("Release identity no longer matches")
+        plan = expected
     if engine.profile.iteration_policy.get("strict_mode") is True or engine.profile.release_policy.get("strict_mode") is True:
         from .approvals import consume_plan_approval
         try:
@@ -344,9 +372,17 @@ def execute_release_plan(engine: FlowEngine, plan_id: str, *, approval_id: str |
         if isinstance(stage, Mapping) and isinstance(stage.get("tool_versions"), Mapping):
             used_tool_versions.update({str(name): str(version)
                                        for name, version in stage["tool_versions"].items()})
-    patch_text = _project_patch(engine)
+    extra = {}
+    if ip:
+        from .ip_delivery import bind
+        if source_identity(engine.profile)["snapshot_sha256"] != current_source["snapshot_sha256"]:
+            raise ReleaseError("Project changed during release")
+        extra = bind(engine, plan, result, current_source)
+    patch_text = None if ip else _project_patch(engine)
     patch_reason = None
-    if patch_text is None and plan.get("task_id"):
+    if ip:
+        patch_reason = "IP deliveries contain only selected artifacts and evidence"
+    elif patch_text is None and plan.get("task_id"):
         patch_text, patch_reason = _task_checkpoint_patch(engine, str(plan["task_id"]))
     elif patch_text is None:
         patch_reason = "project has no Git baseline and the release plan has no linked task checkpoint"
@@ -355,6 +391,7 @@ def execute_release_plan(engine: FlowEngine, plan_id: str, *, approval_id: str |
         run_ids=run_ids, gate_results=gates, toolchain_versions=used_tool_versions,
         target=plan.get("target"), patch_text=patch_text,
         patch_unavailable_reason=patch_reason,
+        **extra,
     )
     final = {"status": "released", "plan_id": plan_id, "release": result, "delivery": delivery}
     result_path = _state_dir(engine) / "plans" / f"{plan_id}.result.json"

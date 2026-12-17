@@ -62,6 +62,8 @@ def create_delivery(
     toolchain_versions: Mapping[str, str] | None = None,
     target: str | None = None,
     directory: str | None = None,
+    ip_acceptance: Mapping[str, Any] | None = None,
+    pins: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Create a local release directory and deterministic ZIP, never publish remotely."""
     if not isinstance(version, str) or not version.strip():
@@ -69,7 +71,7 @@ def create_delivery(
     root = profile.root.resolve(strict=True)
     policy = dict(profile.delivery_policy)
     bundle_manifest: dict[str, Any] = {}
-    if profile.bundle is not None:
+    if profile.bundle is not None and ip_acceptance is None:
         bundle_path = profile.root / profile.bundle.output_dir / "bundle.json"
         if bundle_path.is_file():
             try:
@@ -91,11 +93,15 @@ def create_delivery(
             raise DeliveryError(f"Invalid delivery artifact name: {name!r}")
         source = _project_file(root, relative)
         bundle_item = bundle_manifest.get("artifacts", {}).get(name, {})
+        if ip_acceptance is not None:
+            bundle_item = (pins or {}).get(name, {})
+            if bundle_item.get("sha256") != _sha256(source):
+                raise DeliveryError(f"Delivery source differs from accepted evidence: {name}")
         artifact_records.append({
             "name": name,
             "source": PurePosixPath(relative.replace("\\", "/")).as_posix(),
             "filename": source.name,
-            "sha256": _sha256(source),
+            "sha256": bundle_item["sha256"] if ip_acceptance is not None else _sha256(source),
             "size_bytes": source.stat().st_size,
             "producer_run_id": bundle_item.get("run_id") if isinstance(bundle_item, dict) else None,
             "producer_stage": bundle_item.get("stage") if isinstance(bundle_item, dict) else None,
@@ -126,6 +132,16 @@ def create_delivery(
         "bundle_id": bundle_manifest.get("bundle_id"),
         "format": str(policy.get("format", "local_bundle")),
     }
+    if ip_acceptance is not None:
+        from . import ip_verify
+        from importlib.resources import files
+        folder = files("fpga_flow").joinpath("knowledge_data", "fpga-flow-ip")
+        notices = {name: folder.joinpath(name).read_bytes() for name in ip_verify.RIGHTS}
+        if any(a["filename"].casefold() in {n.casefold() for n in notices} for a in artifact_records):
+            raise DeliveryError("Reserved FPGAFlow notice filename")
+        manifest["fpga_flow_notices"] = {n: hashlib.sha256(b).hexdigest() for n, b in notices.items()}
+        report = (json.dumps(ip_acceptance, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
+        manifest["acceptance_sha256"] = hashlib.sha256(report).hexdigest()
     identity = hashlib.sha256(json.dumps(manifest, ensure_ascii=False, sort_keys=True,
                                          separators=(",", ":")).encode("utf-8")).hexdigest()
     safe_version = re.sub(r"[^A-Za-z0-9_.-]+", "-", version).strip("-") or "release"
@@ -178,6 +194,14 @@ def create_delivery(
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
                                   encoding="utf-8")
         archive_path = temporary / "delivery.zip"
+        if ip_acceptance is not None:
+            for name, content in notices.items():
+                (temporary / name).write_bytes(content)
+            (temporary / "acceptance.json").write_bytes(report)
+            shutil.copyfile(ip_verify.__file__, temporary / "verify.py")
+            checks = "".join(f"{_sha256(path)}  {path.name}\n"
+                             for path in sorted(temporary.iterdir(), key=lambda p: p.name))
+            (temporary / "SHA256SUMS").write_bytes(checks.encode())
         with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for file_path in sorted(temporary.iterdir(), key=lambda item: item.name):
                 if file_path == archive_path:
@@ -186,6 +210,8 @@ def create_delivery(
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.external_attr = 0o100644 << 16
                 archive.writestr(info, file_path.read_bytes())
+        if ip_acceptance is not None:
+            ip_verify.verify(temporary)
         os.rename(temporary, destination)
     finally:
         if temporary.exists():

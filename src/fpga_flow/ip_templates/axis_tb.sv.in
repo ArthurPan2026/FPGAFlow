@@ -1,0 +1,85 @@
+`timescale 1ns/1ps
+module tb;
+    bit s_axis_aclk, m_axis_aclk, aresetn;
+    bit s_axis_tvalid, m_axis_tready;
+    logic [31:0] s_axis_tdata;
+    logic [0:0] s_axis_tuser;
+    logic s_axis_tlast;
+    wire s_axis_tready, m_axis_tvalid, m_axis_tlast;
+    wire [0:0] m_axis_tuser;
+    wire [31:0] m_axis_tdata;
+    ff_@NAME@ dut (.*);
+    always #5 s_axis_aclk = ~s_axis_aclk;
+    // Offset the read clock so there are no coincident active edges.
+    initial begin #0.7; forever #4 m_axis_aclk = ~m_axis_aclk; end
+
+    int accepted, received, cycles;
+    bit stalled, saw_full, saw_stall;
+    logic [33:0] held;
+    wire [33:0] observed = {m_axis_tuser,m_axis_tlast,m_axis_tdata};
+    always @(posedge s_axis_aclk) if (aresetn && s_axis_tvalid) begin
+        if (s_axis_tready) accepted++;
+        else if (accepted >= 16) saw_full = 1;
+    end
+    always @(posedge m_axis_aclk) begin
+        if (!aresetn) stalled = 0;
+        else begin
+            if (stalled && (m_axis_tvalid !== 1'b1 || observed !== held))
+                $fatal(1, "output changed during stall");
+            stalled = m_axis_tvalid && !m_axis_tready;
+            if (stalled) begin held = observed; saw_stall = 1; end
+            if (m_axis_tvalid && m_axis_tready) begin
+                if (received >= accepted || m_axis_tdata !== received ||
+                    m_axis_tuser !== (received % 17 == 0) ||
+                    m_axis_tlast !== (received % 17 == 16))
+                    $fatal(1, "invalid transfer at %0d", received);
+                received++;
+            end
+        end
+    end
+    task automatic send(input int value);
+        @(negedge s_axis_aclk);
+        s_axis_tdata = value;
+        s_axis_tuser = (value % 17 == 0);
+        s_axis_tlast = (value % 17 == 16);
+        s_axis_tvalid = 1;
+        do @(posedge s_axis_aclk); while (s_axis_tready !== 1'b1);
+    endtask
+    initial begin
+        repeat (40) @(negedge s_axis_aclk);
+        aresetn = 1;
+        // Queue a stale word and reset before any output handshakes.
+        send('hffff);
+        @(negedge s_axis_aclk);
+        s_axis_tvalid = 0;
+        repeat (30) @(negedge s_axis_aclk);
+        if (m_axis_tvalid !== 1'b1) $fatal(1, "reset test never reached stalled output");
+        aresetn = 0;
+        accepted = 0;
+        saw_stall = 0;
+        repeat (40) @(negedge s_axis_aclk);
+        aresetn = 1;
+        fork
+            begin
+                for (int i=0; i<340; i++) send(i);
+                @(negedge s_axis_aclk);
+                s_axis_tvalid = 0;
+            end
+            begin
+                repeat (100) @(negedge m_axis_aclk);
+                while (received < 340) begin
+                    @(negedge m_axis_aclk);
+                    m_axis_tready = ((cycles % 11) >= 3);
+                    cycles++;
+                end
+            end
+        join
+        m_axis_tready = 1;
+        repeat (25) @(negedge m_axis_aclk);
+        if (!saw_full || !saw_stall || accepted != 340 || received != 340)
+            $fatal(1, "missing coverage or bad transfer counts");
+        $display("RTL_TEST_PASS");
+        $finish;
+    end
+    initial #100000 $fatal(1, "timeout");
+endmodule

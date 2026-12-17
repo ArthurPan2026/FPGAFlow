@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -17,6 +18,33 @@ from fpga_flow.mcp_server import create_server
 
 @unittest.skipIf(mcp is None, 'optional MCP extra is not installed')
 class McpServerTests(unittest.TestCase):
+    def test_ip_producer_read_only_tools(self):
+        from fpga_flow.ip_scaffold import initialize
+        from mcp import Client
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            initialize(root, "Bridge", "axis-async-bridge", apply=True)
+            server = create_server(root / "fpga-project.toml")
+
+            async def exercise():
+                async with Client(server) as client:
+                    for name, arguments, field, expected in (
+                        ("ip_design_review", {}, "status", "pass"),
+                        ("ip_docs_review", {}, "status", "pass"),
+                        ("ip_acceptance_status", {}, "status", "incomplete"),
+                        ("ip_delivery_plan", {}, "preset", "ip-standard"),
+                        ("knowledge_search", {"term": "FIFO-003"}, "status", "pass"),
+                        ("knowledge_recommend", {}, "status", "pass"),
+                    ):
+                        result = await client.call_tool(name, arguments)
+                        data = json.loads(result.content[0].text)
+                        self.assertEqual(data[field], expected, name)
+                        if name.startswith("knowledge"):
+                            self.assertGreater(data["count"], 0)
+
+            asyncio.run(exercise())
+            self.assertFalse(list(root.rglob("run.json")))
+
     def test_stdio_server_exposes_project_workflow_tools(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -34,12 +62,15 @@ class McpServerTests(unittest.TestCase):
 
             names = asyncio.run(list_tool_names(server))
             self.assertTrue({'inspect_project', 'preview_project_manifest', 'plan', 'execute_plan',
+                             'ip_design_review', 'ip_acceptance_status', 'ip_delivery_plan',
+                             'knowledge_search', 'knowledge_recommend',
                              'begin_checkpoint', 'rollback_checkpoint', 'export_handoff',
                              'amd_doc_search', 'vivado_diagnostic', 'vivado_project_files'} <= names)
             parameters = StdioServerParameters(
                 command=sys.executable,
                 args=['-m', 'fpga_flow.cli', '--project', str(config), 'mcp'],
                 env={'PYTHONPATH': str(Path(__file__).parents[1] / 'src'),
+                     'XDG_STATE_HOME': str(root / 'xdg-state'),
                      'FPGA_FLOW_STATE_ROOT': str(root / 'state')},
             )
             stdio_names = asyncio.run(list_tool_names(parameters))

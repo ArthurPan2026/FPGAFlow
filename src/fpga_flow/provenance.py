@@ -26,6 +26,16 @@ def source_identity(profile: FlowConfig) -> dict[str, Any]:
         paths.update(path.relative_to(root).as_posix() for path in expanded)
     if profile.project_descriptor is not None:
         descriptor = profile.project_descriptor
+        if descriptor.ip is not None:
+            from .ip_delivery import documents
+            from .ip_gates import preflight
+            checked = preflight(profile)
+            paths.update(checked["contracts"])
+            paths.update(checked["constraints"])
+            paths.update(documents(profile))
+            if descriptor.documentation:
+                from .ip_docs import run_docs
+                paths.update(run_docs(profile.config_path, "check")["inputs"])
         paths.add(descriptor.path.relative_to(root).as_posix())
         for root_name in (*descriptor.software_source_roots, *descriptor.package_source_roots,
                           *descriptor.test_source_roots):

@@ -1,0 +1,81 @@
+# AXI4-Lite register peripheral
+
+## Function and operating limits
+
+This guide applies to @NAME@ 1.0.0.
+
+The peripheral implements one 32-bit read/write register with byte strobes. Only byte offset `0x00` is valid. Other offsets return `SLVERR`.
+
+![Read and write channels, write commit condition and register data path](interface.svg)
+
+Write address and data can arrive in either order. The peripheral captures each independently. On the next rising edge with both pending flags set, it commits the request and issues the response. One read and one write can be outstanding concurrently.
+
+## Clock and reset
+
+Drive `s_axi_aclk` at 100 MHz. The rising edge samples the active-low synchronous reset `s_axi_aresetn`. Reset clears the register and discards incomplete transactions. Keep requests inactive during reset.
+
+## Register map
+
+Offsets are in bytes relative to the peripheral base address. The register occupies bits `[31:0]`.
+
+**Register offset, access and reset value**
+
+| Offset | Register | Access | Reset value |
+|---|---|---|---|
+| `0x00` | SCRATCH | RW | `0x00000000` |
+
+`WSTRB[i]` enables writes to bits `[8i+7:8i]`. A read address accepted on the write commit edge returns the previous value. Invalid reads return zero data. Invalid writes leave the register unchanged.
+
+## Byte-write verification
+
+1. Write `0x11223344` at the valid offset with `WSTRB = 0xF`. Wait for the write response.
+2. Write `0xAABBCCDD` with `WSTRB = 0x5`. Verify that both writes return `OKAY`.
+3. Read the register. Expect `0x11BB33DD`. If the value differs, check byte order and response handshakes.
+
+## Port definitions
+
+Directions are relative to the IP.
+
+**Port directions, widths and functions**
+
+| Port | Direction | Bits | Function |
+|---|---|---|---|
+| `s_axi_aclk` | IN | 1 | Interface clock |
+| `s_axi_aresetn` | IN | 1 | Active-low reset |
+| `s_axi_awaddr` | IN | 12 | Write address |
+| `s_axi_awprot` | IN | 3 | Write protection, ignored |
+| `s_axi_awvalid` | IN | 1 | Write address valid |
+| `s_axi_awready` | OUT | 1 | Write address ready |
+| `s_axi_wdata` | IN | 32 | Write data |
+| `s_axi_wstrb` | IN | 4 | Byte write enables |
+| `s_axi_wvalid` | IN | 1 | Write data valid |
+| `s_axi_wready` | OUT | 1 | Write data ready |
+| `s_axi_bresp` | OUT | 2 | Write response |
+| `s_axi_bvalid` | OUT | 1 | Write response valid |
+| `s_axi_bready` | IN | 1 | Write response ready |
+| `s_axi_araddr` | IN | 12 | Read address |
+| `s_axi_arprot` | IN | 3 | Read protection, ignored |
+| `s_axi_arvalid` | IN | 1 | Read address valid |
+| `s_axi_arready` | OUT | 1 | Read address ready |
+| `s_axi_rdata` | OUT | 32 | Read data |
+| `s_axi_rresp` | OUT | 2 | Read response |
+| `s_axi_rvalid` | OUT | 1 | Read response valid |
+| `s_axi_rready` | IN | 1 | Read response ready |
+
+## Integration and troubleshooting
+
+Connect the AXI4-Lite manager and peripheral to the same clock domain. Translate addresses to byte offsets from the assigned base. The peripheral ignores protection attributes. Enforce access policy in the system.
+
+**Diagnosing bus responses**
+
+| Observation | First check | Recovery condition |
+|---|---|---|
+| No write response | Check AW and W handshakes separately | Both items captured and previous response accepted |
+| Read data unchanged | Inspect `RVALID` and `RREADY` | Accept the pending response before requesting another read |
+| `SLVERR` returned | Inspect the low 12 address bits at the peripheral | Retry with a valid byte offset |
+
+## Verification scope
+
+Simulation covers both write channel orders, partial writes, stalled responses, invalid offsets and reset.
+
+The reference target uses Vivado 2025.2.1 and `xc7z020clg400-1`. Out-of-context analysis covers internal timing only. Apply system clock and I/O constraints, review integrated timing and verify the target hardware.
