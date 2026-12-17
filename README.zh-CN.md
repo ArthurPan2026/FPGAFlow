@@ -1,144 +1,88 @@
 # FPGAFlow
 
-[English](README.md) · **简体中文**
+**面向 Vivado 与 Vitis 的 FPGA 工程自动化工具，让工程师和 AI 智能体用同一份清单开发 IP、验证设计、部署板卡并交付版本。**
 
-FPGAFlow 是独立项目。文中的厂商名称用于说明适配的工具和接口。
+[English](README.md) · **简体中文**　|　[快速开始](#快速开始) · [IP 开发](docs/ip-development.zh-CN.md) · [智能体工作流](docs/agent-workflow.zh-CN.md) · [版本下载](https://github.com/ArthurPan2026/FPGAFlow/releases)
 
-FPGAFlow 用项目清单描述 FPGA 工程的构建、测试和板卡部署流程。开发者和自动化工具可以从同一份清单执行任务，查看每次运行使用的输入、产物和验证结果。
+保留现有的 Tcl、Python 和测试脚本，在 `fpga-project.toml` 中声明输入、阶段依赖、工具版本与验收条件。执行前可以看出**哪些阶段需要重跑、哪些产物可以复用**。交付时可以追溯每项结果对应的源码、工具链、测试记录和文件摘要。
 
-## 版本与主要功能
-
-当前源码对应 [v1.5.0](CHANGELOG.zh-CN.md)，包含 [Vivado IP 开发与交付](docs/ip-development.zh-CN.md)。已发布的版本以 [GitHub Releases](https://github.com/ArthurPan2026/FPGAFlow/releases) 为准，请使用与安装版本对应的说明。
-
-- 盘点工程，检查工具链，预览阶段依赖和执行计划。
-- 复用通过指纹校验的构建产物，协调跨项目工作区及共享板卡。
-- 通过 CLI 或 MCP 执行仿真、XSDB 部署和串口验收。
-
-## 系统架构
-
-![FPGAFlow 从清单到执行记录的流程](docs/figures/flow-overview.zh-CN.svg)
-
-[架构说明与可编辑图源](docs/architecture.zh-CN.md)
-
-## 安装
-
-环境要求：Python 3.15 及以上版本。按需安装基础包或包含 MCP 服务的扩展包：
-
-```sh
-python3.15 -m venv .venv
-. .venv/bin/activate
-python -m pip install .
-python -m pip install '.[mcp]'
-fpga-flow --version
-```
+| 工程任务 | FPGAFlow 提供的能力 | 可核对的结果 |
+| --- | --- | --- |
+| [开发独立 IP](docs/ip-development.zh-CN.md) | 从模板建仓或接入已有工程，审查跨时钟域、复位、接口和缓冲区假设 | 设计契约、需求与测试映射、验收缺口 |
+| [迭代 RTL 和软件](docs/agent-workflow.zh-CN.md) | 按改动选择测试，核对输入指纹，协调仿真、综合、实现和软件构建 | 执行计划、复用依据、日志与报告 |
+| [集成已发布 IP](docs/ip-catalog.zh-CN.md) | 配对硬件包与驱动包，锁定版本和参数，生成 Vivado 集成脚本 | `fpga-flow.lock`、`integrate.tcl`、`drivers.json` |
+| [部署与板测](docs/uart-validation.zh-CN.md) | 协调共享设备，按工程配置执行 XSDB/JTAG 部署与串口断言 | 目标板、命令响应、指标与判定结果 |
+| [交付与复核](docs/verification.zh-CN.md) | 审查发布计划，按交付清单打包，核对证据和摘要 | 本地交付包、`delivery.json`、`SHA256SUMS` |
 
 ## 快速开始
 
-接入新工程时，先执行只读盘点（解析源码与压缩包结构），再生成并审查清单：
+### 从源码安装
+
+以下命令适用于 Linux 和 Python 3.15 及以上版本。当前分支对应 [1.5.0](CHANGELOG.zh-CN.md)。使用已发布版本时，请阅读对应标签下的文档。
 
 ```sh
-fpga-flow inspect /path/to/project --make-manifest
-fpga-flow migrate-config --source /path/to/old/fpga-flow.toml
-fpga-flow --project /path/to/project/fpga-project.toml doctor
-fpga-flow --project /path/to/project/fpga-project.toml plan
+git clone https://github.com/ArthurPan2026/FPGAFlow.git
+cd FPGAFlow
+python3.15 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
+fpga-flow --version
 ```
 
-预览并应用生成的 schema-v2 清单：
+### 实例：将 EmbeddedVideoIP 接入应用工程
+
+在空目录中安装 [EmbeddedVideoIP 2.1.0](https://github.com/ArthurPan2026/EmbeddedVideoIP/releases/tag/v2.1.0) 的 HDMI 发送端。首次下载需要网络。下列步骤会校验发布包、从缓存离线同步并生成集成文件，无需启动 Vivado。
 
 ```sh
-fpga-flow manifest-preview --project-root /path/to/project --manifest /tmp/fpga-project.toml
-fpga-flow manifest-apply --project-root /path/to/project --manifest /tmp/fpga-project.toml
-```
-
-FPGAFlow 运行时命令读取 schema-v2 `fpga-project.toml`。旧版 0.3.1 配置可通过 `migrate-config` 一次性转换，转换过程保留本机备份并报告未映射字段。
-
-## 构建与验证
-
-在 `amd.uart.commands` 的查询步骤中，使用 `metrics = [{ name = "errors", equals = 0 }]` 要求响应包含唯一的零错误计数。完整示例见 [UART 验收](docs/uart-validation.zh-CN.md)。
-
-### 快速迭代
-
-快速迭代为默认开发模式。修改声明文件前开启检查点，由 Flow 根据变更路径计算最小验证计划，并标注每个阶段的执行、缓存复用或跳过原因：
-
-```sh
-fpga-flow --project fpga-project.toml task-start --goal "Implement the feature"
-fpga-flow --project fpga-project.toml checkpoint-begin --label "iteration 1" --paths src/top.v fpga-project.toml
-fpga-flow --project fpga-project.toml fast-plan --base-revision HEAD~1 --rationale "RTL and targeted simulation"
-fpga-flow --project fpga-project.toml fast-run --plan-id <plan-id>
-fpga-flow --project fpga-project.toml checkpoint-complete --checkpoint-id <id> --passed --run-id <run-id>
-```
-
-回滚按路径范围执行，仅还原检查点记录的变更；若文件存在后续人工修改，则保留为冲突项并提示。运行日志与产物均保留在运行目录中。
-
-## 稳定发布
-
-稳定发布基于审查通过的发布计划与指定版本号执行，运行项目必选门禁与所选可选套件，并将源码身份、工具链版本、目标板、门禁状态、产物哈希及本地交付包写入 `delivery.json`：
-
-```sh
-fpga-flow --project fpga-project.toml release-plan --version 1.2.0
-fpga-flow --project fpga-project.toml release-run --plan-id <plan-id>
-```
-
-## MCP 与 AMD 工具集成
-
-针对指定工程启动基于 stdio 的 MCP 服务：
-
-```sh
-fpga-flow --project /path/to/project/fpga-project.toml mcp
-```
-
-MCP 工具覆盖项目盘点、清单预览与应用、`doctor`、快速迭代/发布计划与执行、状态历史、检查点回滚、任务交接、AMD 文档检索、只读 Vivado 诊断桥接，以及通过固定 `open_project -read_only` 查询 Vivado 源码与约束编译顺序（`vivado-project-files`）。Windows 客户端可通过 SSH 隧道调用 Linux 构建主机上的 `fpga-flow mcp`。
-
-本地工具链路径与转发服务在 `fpga-flow.local.toml` 中配置，格式见 [配置示例](docs/fpga-flow.local.toml.example)。
-
-## AMD 软件构建与 JTAG 部署
-
-- **Zynq JTAG 部署**：使用 XSDB Tcl 命令行工具，JTAG 阶段需声明 `xsdb` 工具链与 `amd.zynq.jtag` 执行器。
-- **Vitis 平台与软件**：平台与域管理通过项目自有脚本调用 `vitis -s <script.py>` 执行；应用构建支持基于平台导出的 CMake 工具链与 Ninja 进行增量编译；QSPI 烧录由 `program_flash` 执行器独立处理。
-
-## 文档导航
-
-- [UART 验收](docs/uart-validation.zh-CN.md)
-- [验证与发布检查](docs/verification.zh-CN.md)
-
-- [Agent 工作流说明](docs/agent-workflow.zh-CN.md)
-- [系统架构](docs/architecture.zh-CN.md)
-- [跨项目工作区](docs/workspaces.zh-CN.md)
-- [Agent 技能说明](.agents/skills/fpga-flow/SKILL.md)
-- [更新日志](CHANGELOG.zh-CN.md)
-
-## FPGAFlow 内置 IP 目录
-
-[EmbeddedAudioIP](https://github.com/ArthurPan2026/EmbeddedAudioIP) · [EmbeddedVideoIP](https://github.com/ArthurPan2026/EmbeddedVideoIP)
-
-使用 FPGAFlow 维护的目录。两个 IP 均可独立使用，移除其中一个参数即可单独安装。
-
-也可以将[依赖声明示例](examples/ip-catalog/fpga-ip.toml)放在工程根目录，运行 `fpga-flow ip sync`。版本和参数必须与现有锁一致。
-
-```sh
-fpga-flow ip list
+cd ..
+mkdir VideoDemo && cd VideoDemo
 fpga-flow ip info EmbeddedVideoIP
-fpga-flow ip add EmbeddedAudioIP@0.3.0 EmbeddedVideoIP@2.1.0
+fpga-flow ip add EmbeddedVideoIP@2.1.0 --set EmbeddedVideoIP.DIRECTION=0
 fpga-flow ip validate
 fpga-flow ip sync --offline
 fpga-flow ip generate
 ```
 
-在工程根目录提交 `fpga-flow.lock` 并忽略 `.fpga-flow-ip/`。首次运行需要网络或本地包，随后可从缓存离线恢复。默认版本使用 `ArthurPanFPGA`。从本地构建接入时，在新目录运行 `fpga-flow ip add EmbeddedAudioIP --manifest ../EmbeddedAudioIP/contracts/ip-manifest.toml --local /path/to/release --offline`。该目录应有配套硬件、驱动 ZIP 和 SHA256SUMS。自行核实本地来源。
+`ip validate` 成功时返回 `passed`。将 `fpga-flow.lock` 纳入应用工程的 Git，忽略 `.fpga-flow-ip/`。在 Vivado 空白 Block Design 中执行 `.fpga-flow-ip/integrate.tcl`。同目录的 `drivers.json` 列出驱动源文件、头文件路径及接口信息。
 
-使用 `--set EmbeddedAudioIP.RATE=48000` 覆盖参数。视频 TX（DIRECTION=0）的 SUPPORTED_VICS 默认值为 511，位 0 必选，采样率需与监视输出相同。接收端安装时加 `--set EmbeddedVideoIP.DIRECTION=1`。RX 采样率取决于输入，RX 与监视端都是信号源，各自独立引出。生成的 `.fpga-flow-ip/integrate.tcl` 在空白 Block Design 中执行，驱动清单为同目录下的 `drivers.json`。TX 联合模板连接 PCM 和时钟，板级引脚、复位、地址及视频源由接入工程提供。用 `examples/ip-catalog/check.tcl` 对生成脚本做 Vivado 批处理检查。
+| 单实例配置 | 视频接口 | PCM 接口 | 参考时钟 |
+| --- | --- | --- | --- |
+| TX · `DIRECTION=0` | 输入 `s_axis_video` | 输入 `s_axis_audio_pcm` | 50 MHz |
+| RX · `DIRECTION=1` | 输出 `m_axis_video` | 输出 `m_axis_audio_pcm` | 200 MHz |
 
-`ip outdated` 比较内置目录，`ip update` 要求接口身份一致，`ip rollback` 恢复上一次选择。每次更换后重新生成脚本。MCP 提供只读的 `ip_catalog` 和 `ip_validate`。已有工作区可用 `fpga-flow --workspace fpga-workspace.toml --reuse-installed plan` 预览，再以相同选项运行 `run`。只复用已安装且目录树、版本、哈希均匹配的依赖。
+要接收视频，在另一空目录中将安装参数改为 `EmbeddedVideoIP.DIRECTION=1`。两种方向互斥。应用工程负责时钟、复位、地址和板级连线。与 EmbeddedAudioIP 联用时，TX 可接收匹配采样率的 PCM 监视输出。RX 与监视端都是信号源，应分别引出。详见[集成指南](docs/ip-catalog.zh-CN.md)。
 
-## 本地开发
+## 从设计审查到交付
+
+![FPGAFlow 从项目清单到执行记录的流程](docs/figures/flow-overview.zh-CN.svg)
+
+**已有工程**　先用 `fpga-flow inspect /path/to/project --make-manifest` 只读盘点源码和工程文件，审查返回的清单草案。在已有 `fpga-project.toml` 的根目录运行 `fpga-flow doctor` 和 `fpga-flow plan`，确认工具路径、阶段顺序与缓存决策。跨仓库依赖见[工作区指南](docs/workspaces.zh-CN.md)。
+
+**新建 IP**　用 `fpga-flow ip init MyBridge --template axis-async-bridge` 预览独立 Git 工程，加 `--apply` 后创建。每个 IP 与 FPGAFlow 分仓管理。内置目录仅记录维护者明确收录的适配元数据，用户自研 IP 不收录。经验证的通用方法可回填知识库，工程特有的数据留在原仓库。
+
+**验收与交付**　在声明了设计契约的 IP 工程中，先检查设计假设和测试覆盖，再决定是否运行耗时的验证。
 
 ```sh
-PYTHONPATH=src python3.15 -m unittest discover -s tests -v
-python3.15 -m build
+fpga-flow ip review cdc
+fpga-flow knowledge recommend
+fpga-flow ip acceptance plan
+fpga-flow ip delivery plan
 ```
 
-## 许可
+契约审查检查声明。实现质量须对照网表、约束、布线后报告及所需板测。完成验证后，用 `ip acceptance audit` 核对结果是否对应当前输入。按 `release-plan` 审查的计划执行 `release-run`。默认采用 `ip-standard`，可用 `[delivery]` 定制。接收方可用 `ip delivery verify DIR` 核验交付目录。详见[双语产品手册与交付规范](docs/ip-development.zh-CN.md)。
 
-本项目采用 Apache-2.0 许可证，详见 [LICENSE](LICENSE)。
+## 连接智能体与构建主机
 
-欢迎用于科研、教学与商业开发。详见[许可范围与第三方声明](src/fpga_flow/knowledge_data/fpga-flow-ip/FPGAFlow-NOTICES.txt)和[项目支持说明](docs/rights.zh-CN.md)。
+在 FPGAFlow 源码目录用 `python -m pip install '.[mcp]'` 安装 MCP 扩展。下列命令通过标准输入输出服务指定项目，客户端也可以通过 SSH 在 Linux 构建主机上启动它。
+
+```sh
+fpga-flow --project /path/to/project/fpga-project.toml mcp
+```
+
+智能体可读取阶段状态、生成计划、记录检查点并交接任务。严格模式支持绑定计划的一次性审批。按需安装 `uart` 扩展以访问串口，或安装 `docs` 扩展及[排版依赖](docs/ip-development.zh-CN.md)生成 PDF。
+
+[系统架构](docs/architecture.zh-CN.md) · [主机配置示例](docs/fpga-flow.local.toml.example) · [工程工作流技能](.agents/skills/fpga-flow/SKILL.md) · [IP 开发技能](src/fpga_flow/knowledge_data/fpga-flow-ip/SKILL.md) · [测试与贡献](docs/verification.zh-CN.md)
+
+## 许可与项目支持
+
+FPGAFlow 是独立开源项目，采用 [Apache-2.0](LICENSE) 许可证，欢迎用于科研、教学与商业开发。各 IP 的许可由所属项目说明。参阅[第三方声明](src/fpga_flow/knowledge_data/fpga-flow-ip/FPGAFlow-NOTICES.txt)与[支持说明](docs/rights.zh-CN.md)。

@@ -16,6 +16,11 @@ from .workspace_dag import (_atomic_json, _extract_prefix, _safe_member, _sha_fi
                             tree_hash, verify_release)
 
 CATALOG = Path(__file__).with_name("catalog")
+CATALOG_FILES = (
+    "EmbeddedAudioIP-0.2.0.toml",
+    "EmbeddedAudioIP.toml",
+    "EmbeddedVideoIP.toml",
+)
 
 
 def require(value, message):
@@ -37,13 +42,28 @@ def read_spec(path):
     return spec
 
 
+def _catalog_specs():
+    """Only reviewed entries are shared. Consumer manifests never enter this index."""
+    seen = set()
+    for filename in CATALOG_FILES:
+        path = CATALOG / filename
+        require(not path.is_symlink(), f"Linked catalog entry: {filename}")
+        spec = pin(read_spec(path))
+        name, version = spec["name"], spec["version"]
+        key = name, version
+        require(filename in (f"{name}.toml", f"{name}-{version}.toml"),
+                f"Catalog identity mismatch: {filename}")
+        require(key not in seen, f"Duplicate catalog release: {filename}")
+        seen.add(key)
+        yield filename == f"{name}.toml", spec
+
+
 def releases():
-    return {(s["name"], s["version"]): s for s in map(read_spec, sorted(CATALOG.glob("*.toml")))}
+    return {(s["name"], s["version"]): s for _, s in _catalog_specs()}
 
 
 def catalog():
-    return {s["name"]: s for p in sorted(CATALOG.glob("*.toml"))
-            if (s := read_spec(p))["name"] == p.stem}
+    return {s["name"]: s for current, s in _catalog_specs() if current}
 
 
 def fetch(spec, directory, offline, local=None):

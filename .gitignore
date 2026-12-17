@@ -7,3 +7,14 @@ dist/
 .pytest_cache/
 .mypy_cache/
 .coverage
+
+# Consumer state belongs in the consuming project.
+/.fpga-flow-ip/
+/fpga-flow.lock
+/fpga-ip.toml
+
+# Only reviewed adapter metadata belongs in the built-in catalog.
+/src/fpga_flow/catalog/*
+!/src/fpga_flow/catalog/EmbeddedAudioIP-0.2.0.toml
+!/src/fpga_flow/catalog/EmbeddedAudioIP.toml
+!/src/fpga_flow/catalog/EmbeddedVideoIP.toml

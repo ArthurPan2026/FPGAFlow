@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -51,6 +52,35 @@ WIDTH = [8, 16]
     def install(self, width=8):
         return ip.apply(self.root, 'add', ['Example@2.0'], custom=self.manifest,
                         local=self.root, offline=True, settings={'Example': {'WIDTH': width}})
+
+    def test_catalog_git_and_wheel_match_reviewed_entries(self):
+        root = Path(__file__).resolve().parents[1]
+        config = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+        data = config["tool"]["setuptools"]["package-data"]["fpga_flow"]
+        self.assertCountEqual([item for item in data if item.startswith("catalog/")],
+                              ["catalog/" + name for name in ip.CATALOG_FILES])
+        rules = (root / ".gitignore").read_text(encoding="utf-8").splitlines()
+        prefix = "/src/fpga_flow/catalog/"
+        self.assertEqual([r for r in rules if r.lstrip("!").startswith(prefix)],
+                         [prefix + "*", *["!" + prefix + name for name in ip.CATALOG_FILES]])
+
+    def test_private_manifests_stay_local(self):
+        current, releases = ip.catalog(), ip.releases()
+        folder = self.root / "catalog"
+        folder.mkdir()
+        for name in ip.CATALOG_FILES:
+            (folder / name).write_bytes((ip.CATALOG / name).read_bytes())
+        (folder / "Example.toml").write_bytes(self.manifest.read_bytes())
+        (folder / "draft.toml").write_text("invalid = [")
+        before = {p.name: p.read_bytes() for p in folder.iterdir()}
+        with patch.object(ip, "CATALOG", folder):
+            self.install()
+            ip.apply(self.root, "sync", offline=True)
+            self.assertIn("Example", ip.load_lock(self.root)["packages"])
+            self.assertEqual(ip.catalog(), current)
+            self.assertEqual(ip.releases(), releases)
+            self.assertNotIn("Example", current)
+            self.assertEqual({p.name: p.read_bytes() for p in folder.iterdir()}, before)
 
     def test_local_offline_generate_and_rollback(self):
         self.install()

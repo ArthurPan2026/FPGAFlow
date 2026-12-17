@@ -40,6 +40,8 @@ class ScaffoldTests(unittest.TestCase):
         self.assertEqual(preview["files"], created["files"])
         def git(*args):
             return subprocess.check_output(["git", "-C", str(destination), *args], text=True).strip()
+        for source in ("docs/interface.drawio", "docs/figures/timing.json"):
+            self.assertEqual(git("check-attr", "eol", "--", source), f"{source}: eol: lf")
         self.assertTrue(Path(git("rev-parse", "--show-toplevel")).samefile(destination))
         self.assertEqual(git("symbolic-ref", "--short", "HEAD"), "main")
         self.assertFalse(git("remote"))

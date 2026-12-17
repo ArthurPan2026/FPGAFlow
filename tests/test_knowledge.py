@@ -123,7 +123,7 @@ boundary = "Account for explicit cancellation."
     def test_documentation_guidance_and_installed_examples(self):
         from fpga_flow.ip_figures import check_figures
 
-        expected = {"DOC-002", "DOC-003", "DOC-004", "DOC-005"}
+        expected = {"DOC-002", "DOC-003", "DOC-004", "DOC-005", "DOC-006"}
         recommended = knowledge.query("recommend", features=["documentation"])
         self.assertTrue(expected.issubset({r["id"] for r in recommended["items"]}))
         self.assertFalse(expected.intersection(

@@ -1,0 +1,3 @@
+# Keep diagram source digests stable across platforms.
+/docs/**/*.json text eol=lf
+/docs/**/*.drawio text eol=lf

@@ -2,7 +2,7 @@
 
 **English** · [简体中文](ip-development.zh-CN.md)
 
-Use FPGAFlow 1.5.0 and Python 3.15 or later. The wheel includes the templates, skill and knowledge base for offline use. Run the design checks before starting Vivado. For an existing producer, keep its build scripts and start with the contract review. To consume published IP, see the [catalog instructions](../README.md).
+Use FPGAFlow 1.5.0 and Python 3.15 or later. The wheel includes the templates, skill and knowledge base for offline use. Run the design checks before starting Vivado. For an existing producer, keep its build scripts and start with the contract review. To consume published IP, see the [catalog instructions](ip-catalog.md).
 
 ## Prepare and verify a Product Guide
 

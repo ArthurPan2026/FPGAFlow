@@ -2,7 +2,7 @@
 
 [English](ip-development.md) · **简体中文**
 
-使用 FPGAFlow 1.5.0 和 Python 3.15 或更高版本。安装包内置模板、技能和知识库，可离线使用。启动 Vivado 前先检查设计假设。已有 IP 工程可保留原构建脚本，直接从契约审查开始。安装已发布的 IP 请参考[FPGAFlow 内置目录说明](../README.zh-CN.md)。
+使用 FPGAFlow 1.5.0 和 Python 3.15 或更高版本。安装包内置模板、技能和知识库，可离线使用。启动 Vivado 前先检查设计假设。已有 IP 工程可保留原构建脚本，直接从契约审查开始。安装已发布的 IP 请参考[FPGAFlow 内置目录说明](ip-catalog.zh-CN.md)。
 
 ## 编制与核验产品手册
 

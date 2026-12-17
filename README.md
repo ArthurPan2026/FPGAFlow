@@ -1,126 +1,88 @@
 # FPGAFlow
 
-**English** · [简体中文](README.zh-CN.md)
+**Automate Vivado and Vitis projects with a shared workflow for engineers and AI agents, from IP design and verification to board deployment and release.**
 
-FPGAFlow is an independent project. Vendor names identify the tools and interfaces it works with.
+**English** · [简体中文](README.zh-CN.md)　|　[Quick start](#quick-start) · [IP development](docs/ip-development.md) · [Agent workflow](docs/agent-workflow.md) · [Releases](https://github.com/ArthurPan2026/FPGAFlow/releases)
 
-FPGAFlow runs FPGA builds, tests and board deployments from a project manifest. Developers and automation share a dependency graph and can trace each run to its inputs, outputs and verification results.
+Keep your Tcl, Python and test scripts. Declare their inputs, dependencies, tool versions and acceptance criteria in `fpga-project.toml`. Before launching a build, see **what must run again and which artifacts are reusable**. At delivery, trace each result to its source revision, toolchain, test record and file digest.
 
-## Features and version
-
-This source tree documents [v1.5.0](CHANGELOG.md), including [Vivado IP development and delivery](docs/ip-development.md). Check [GitHub Releases](https://github.com/ArthurPan2026/FPGAFlow/releases) for published versions and use the documentation matching your installation.
-
-- Inventory existing projects, locate tools and preview stage dependencies.
-- Verify cached outputs, import shared IP across projects and lock shared boards.
-- Run simulations, XSDB deployment and UART checks from the CLI or MCP.
-
-![Execution from manifests to recorded evidence](docs/figures/flow-overview.svg)
-
-[Architecture and editable diagrams](docs/architecture.md)
-
-## Install
-
-Use Python 3.15 or later. Choose the base package or the MCP extra.
-
-```sh
-python3.15 -m venv .venv
-. .venv/bin/activate
-python -m pip install .
-python -m pip install '.[mcp]'
-fpga-flow --version
-```
+| Engineering task | What FPGAFlow does | What you can inspect |
+| --- | --- | --- |
+| [Develop standalone IP](docs/ip-development.md) | Start from a template or adopt an existing project. Review clock crossings, resets, interface assumptions and buffer capacity. | Design contracts, requirement coverage and missing evidence |
+| [Iterate on RTL and software](docs/agent-workflow.md) | Select tests by changed path, verify input fingerprints and schedule simulation, synthesis, implementation and software builds. | Plans, cache decisions, logs and reports |
+| [Integrate released IP](docs/ip-catalog.md) | Pair hardware and driver packages, pin versions and settings, and generate Vivado integration scripts. | `fpga-flow.lock`, `integrate.tcl` and `drivers.json` |
+| [Deploy and test on boards](docs/uart-validation.md) | Coordinate shared devices, deploy with XSDB over JTAG and check UART responses. | Board identity, command responses, metrics and verdicts |
+| [Deliver and verify](docs/verification.md) | Review the release plan, assemble the requested files and verify evidence and digests. | Local bundle, `delivery.json` and `SHA256SUMS` |
 
 ## Quick start
 
-Inspect sources or a ZIP without changing the project. Use migration for an existing legacy configuration. Run doctor and plan against the reviewed project manifest.
+### Install from source
+
+These commands use Linux and Python 3.15 or later. This branch documents [1.5.0](CHANGELOG.md). For a published build, use the documentation at its release tag.
 
 ```sh
-fpga-flow inspect /path/to/project --make-manifest
-fpga-flow migrate-config --source /path/to/old/fpga-flow.toml
-fpga-flow --project /path/to/project/fpga-project.toml doctor
-fpga-flow --project /path/to/project/fpga-project.toml plan
+git clone https://github.com/ArthurPan2026/FPGAFlow.git
+cd FPGAFlow
+python3.15 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
+fpga-flow --version
 ```
 
-Preview the schema-v2 manifest before applying it.
+### Example: integrate EmbeddedVideoIP into an application
+
+Install the HDMI transmitter from [EmbeddedVideoIP 2.1.0](https://github.com/ArthurPan2026/EmbeddedVideoIP/releases/tag/v2.1.0) in an empty directory. The first download needs network access. Package verification, offline sync from the cache and script generation all work without launching Vivado.
 
 ```sh
-fpga-flow manifest-preview --project-root /path/to/project --manifest /tmp/fpga-project.toml
-fpga-flow manifest-apply --project-root /path/to/project --manifest /tmp/fpga-project.toml
-```
-
-Runtime commands read schema-v2 `fpga-project.toml`. Migration from 0.3.1 preserves a local backup and reports unmapped fields.
-
-## Build and verify
-
-For `amd.uart.commands`, require a unique zero error count with `metrics = [{ name = "errors", equals = 0 }]`. See [UART validation](docs/uart-validation.md).
-
-Start a checkpoint before editing declared files. The default fast plan maps changes to tests and explains which stages run, reuse artifacts or skip. Mark a checkpoint passed only after the run succeeds.
-
-```sh
-fpga-flow --project fpga-project.toml task-start --goal "Implement the feature"
-fpga-flow --project fpga-project.toml checkpoint-begin --label "iteration 1" --paths src/top.v fpga-project.toml
-fpga-flow --project fpga-project.toml fast-plan --base-revision HEAD~1 --rationale "RTL and targeted simulation"
-fpga-flow --project fpga-project.toml fast-run --plan-id <plan-id>
-fpga-flow --project fpga-project.toml checkpoint-complete --checkpoint-id <id> --passed --run-id <run-id>
-```
-
-Rollback restores only checkpoint paths, preserving subsequent manual changes as conflicts. Logs and artifacts remain in the run directory.
-
-## Release
-
-Use a reviewed plan and an explicit project version. Required gates and selected suites run before delivery. `delivery.json` records source identity, tool versions, target, results, hashes and local package.
-
-```sh
-fpga-flow --project fpga-project.toml release-plan --version 1.2.0
-fpga-flow --project fpga-project.toml release-run --plan-id <plan-id>
-```
-
-## MCP and AMD tools
-
-Start the stdio server for a project.
-
-```sh
-fpga-flow --project /path/to/project/fpga-project.toml mcp
-```
-
-MCP supports inventory, manifest review and apply, doctor, iteration and release, status, history, rollback, handoff, AMD document search and read-only Vivado diagnostics. `vivado-project-files` uses `open_project -read_only` for compilation order. A Windows client can start the Linux server over SSH. Configure paths and forwarding in [fpga-flow.local.toml](docs/fpga-flow.local.toml.example).
-
-Use `xsdb` with `amd.zynq.jtag`. Manage Vitis platforms and domains in project-owned `vitis -s <script.py>` scripts. Export the platform toolchain for incremental CMake/Ninja builds. A separate `program_flash` provider handles QSPI.
-
-## Documentation
-
-[UART](docs/uart-validation.md) · [Verification](docs/verification.md) · [Agent workflow](docs/agent-workflow.md) · [Architecture](docs/architecture.md) · [Workspaces](docs/workspaces.md) · [Agent skill](.agents/skills/fpga-flow/SKILL.md) · [Changelog](CHANGELOG.md)
-
-## FPGAFlow IP catalog
-
-[EmbeddedAudioIP](https://github.com/ArthurPan2026/EmbeddedAudioIP) · [EmbeddedVideoIP](https://github.com/ArthurPan2026/EmbeddedVideoIP)
-
-Use the catalog maintained by FPGAFlow. Omit either package for a standalone installation.
-
-Alternatively, place the [dependency manifest](examples/ip-catalog/fpga-ip.toml) in the project root and run `fpga-flow ip sync`. Existing locked versions and settings must agree.
-
-```sh
-fpga-flow ip list
+cd ..
+mkdir VideoDemo && cd VideoDemo
 fpga-flow ip info EmbeddedVideoIP
-fpga-flow ip add EmbeddedAudioIP@0.3.0 EmbeddedVideoIP@2.1.0
+fpga-flow ip add EmbeddedVideoIP@2.1.0 --set EmbeddedVideoIP.DIRECTION=0
 fpga-flow ip validate
 fpga-flow ip sync --offline
 fpga-flow ip generate
 ```
 
-Commit `fpga-flow.lock` and ignore `.fpga-flow-ip/`. Prime the cache online or from local archives before offline sync. Default releases use `ArthurPanFPGA`. To use a trusted local build in a fresh directory run `fpga-flow ip add EmbeddedAudioIP --manifest ../EmbeddedAudioIP/contracts/ip-manifest.toml --local /path/to/release --offline`. Provide paired ZIPs and SHA256SUMS.
+Expect `passed` from `ip validate`. Commit `fpga-flow.lock` in the application repository and ignore `.fpga-flow-ip/`. Source `.fpga-flow-ip/integrate.tcl` in an empty Vivado Block Design. The adjacent `drivers.json` lists driver sources, include paths and interface metadata.
 
-Override settings with `--set EmbeddedAudioIP.RATE=48000`. For video TX (DIRECTION=0), SUPPORTED_VICS defaults to 511 and must include bit 0. Match the monitor rate. For RX add `--set EmbeddedVideoIP.DIRECTION=1` to the install command. The incoming rate is measured. RX and monitor are independent sources and remain separate. Source `.fpga-flow-ip/integrate.tcl` in an empty block design and read the adjacent `drivers.json`. The joint TX template connects PCM and its clock. Supply board pins, reset, addresses and video externally. Run `examples/ip-catalog/check.tcl` in batch with the generated script and a fresh output directory.
+| Instance configuration | Video interface | PCM interface | Reference clock |
+| --- | --- | --- | --- |
+| TX · `DIRECTION=0` | Input `s_axis_video` | Input `s_axis_audio_pcm` | 50 MHz |
+| RX · `DIRECTION=1` | Output `m_axis_video` | Output `m_axis_audio_pcm` | 200 MHz |
 
-Use `ip outdated` to compare catalog versions, `ip update` for compatible replacements and `ip rollback` to restore the prior selection. Regenerate after changes. MCP exposes read-only `ip_catalog` and `ip_validate`. Preview existing workspaces with `fpga-flow --workspace fpga-workspace.toml --reuse-installed plan` and use the same option with `run`. Reuse requires exact installed trees, versions and hashes.
+For a receiver, repeat the installation in another empty directory with `EmbeddedVideoIP.DIRECTION=1`. Each instance has one direction. Supply clocks, resets, addresses and board connections in the application. TX can accept the EmbeddedAudioIP PCM monitor output at a matching sample rate. RX and the monitor are both sources and need separate connections. See the [integration guide](docs/ip-catalog.md).
 
-## Development
+## From design review to delivery
+
+![FPGAFlow from project manifests to execution records](docs/figures/flow-overview.svg)
+
+**Existing projects.** Run `fpga-flow inspect /path/to/project --make-manifest` for a read-only inventory and a draft manifest. Review the draft. In a project with `fpga-project.toml`, run `fpga-flow doctor` and `fpga-flow plan` to inspect tool paths, stage order and cache decisions. See [workspaces](docs/workspaces.md) for dependencies across repositories.
+
+**New IP.** Preview a standalone Git project with `fpga-flow ip init MyBridge --template axis-async-bridge`. Add `--apply` to create it. Each IP lives in its own repository. The built-in catalog tracks only adapter metadata explicitly selected by FPGAFlow maintainers. User-developed IP stays outside the catalog. Share verified engineering methods through the knowledge base and keep project-specific data in its original repository.
+
+**Acceptance and delivery.** In an IP project with design contracts, review design assumptions and test coverage before scheduling expensive runs.
 
 ```sh
-PYTHONPATH=src python3.15 -m unittest discover -s tests -v
-python3.15 -m build
+fpga-flow ip review cdc
+fpga-flow knowledge recommend
+fpga-flow ip acceptance plan
+fpga-flow ip delivery plan
 ```
 
-Licensed under [Apache-2.0](LICENSE).
+Contract review checks declarations. Verify the implementation against netlists, constraints, post-route reports and required board tests. After testing, run `ip acceptance audit` to match evidence to the current inputs. Review `release-plan` before executing `release-run`. Use the default `ip-standard` preset or customize `[delivery]`. Recipients can check the bundle with `ip delivery verify DIR`. See [bilingual product guides and delivery](docs/ip-development.md).
 
-Research, teaching and commercial use are welcome. See [license scope and third-party notices](src/fpga_flow/knowledge_data/fpga-flow-ip/FPGAFlow-NOTICES.txt) and [project support](docs/rights.md).
+## Connect agents and build hosts
+
+Install the MCP extra with `python -m pip install '.[mcp]'` in the FPGAFlow checkout. This command serves one project over standard input and output. A client can also start it over SSH on a Linux build host.
+
+```sh
+fpga-flow --project /path/to/project/fpga-project.toml mcp
+```
+
+Agents can inspect stage status, prepare plans, record checkpoints and hand work over. Strict mode supports one-time approvals bound to a plan. Install the `uart` extra for serial access or the `docs` extra and [typesetting dependencies](docs/ip-development.md) for PDF output.
+
+[Architecture](docs/architecture.md) · [Host configuration](docs/fpga-flow.local.toml.example) · [Project workflow skill](.agents/skills/fpga-flow/SKILL.md) · [IP development skill](src/fpga_flow/knowledge_data/fpga-flow-ip/SKILL.md) · [Testing and contributions](docs/verification.md)
+
+## License and support
+
+FPGAFlow is an independent open-source project licensed under [Apache-2.0](LICENSE). Research, teaching and commercial use are welcome. Each IP project specifies its own license. See [third-party notices](src/fpga_flow/knowledge_data/fpga-flow-ip/FPGAFlow-NOTICES.txt) and [project support](docs/rights.md).

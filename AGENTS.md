@@ -6,12 +6,16 @@ FPGAFlow 服务于由智能体操作的 FPGA 工程。先读目标工程自己�
 
 ### 从需求到交付
 
-1. 先区分 IP 开发与已发布 IP 的安装。每颗 IP 是单独的工程与 Git 仓库，与 FPGAFlow 和上层应用同级。使用 ip init NAME --template TEMPLATE 预览，确认目标目录后加 --apply。不得把实际 IP 放进工具仓库、其 build 子目录或消费工程。工具仓库仅保留模板和测试代码。用 git rev-parse --show-toplevel 核对根目录，构建产物留在工程自己的 build 目录。已有工程先用 ip inspect 盘点。保留已有构建脚本及约束，拒绝用模板覆盖。
+1. 先区分 IP 开发与已发布 IP 的安装。每颗 IP 是单独的工程与 Git 仓库，与 FPGAFlow 和上层应用同级。使用 ip init NAME --template TEMPLATE 预览，确认目标目录后加 --apply。不得把实际 IP 放进工具仓库、其 build 子目录或消费工程。工具仓库可维护通用模板、测试及明确收录的适配元数据。用 git rev-parse --show-toplevel 核对根目录，构建产物留在工程自己的 build 目录。已有工程先用 ip inspect 盘点。保留已有构建脚本及约束，拒绝用模板覆盖。
 2. 阅读 [IP 开发指南](docs/ip-development.zh-CN.md) 和[内置技能](src/fpga_flow/knowledge_data/fpga-flow-ip/SKILL.md)。在消费工程按需运行 skill install fpga-flow-ip 和 skill doctor。已有定制技能先比较差异。
 3. 将需求编号、测试映射、时钟关系、复位、事务语义及可丢弃条件写入契约。先运行 ip review、ip analyze 和 knowledge recommend。用 knowledge show 查看前提与反例。经验仅供筛选，禁止将历史阈值硬套给新工程。
 4. 用最小反例和已知坏变体校验检查器。执行 ip acceptance plan，确认每项需求的测试在发布范围内。从短测试开始，定位已有失败后再安排相关的综合、实现、实板和互操作测试。保留原始报告和产生它的输入身份。knowledge replay 只检查模型。
 5. 把明确的交付要求记录在 [delivery] 中，否则使用 ip-standard。复核 ip delivery plan、release-plan --version VERSION 后再执行 release-run --plan-id ID。遵守工程的审批与副作用限制。发布到外部、上传私有数据、烧写和修改全局环境都需要对应授权。
 6. 用 ip acceptance audit 和 ip delivery verify DIR 分别核对工程证据与交付完整性。报告版本、配置、执行或复用、失败、缺口、交付路径与摘要。明确说明仿真、时序、实板与认证各自的证据范围。不得从单个 PASS 标记推断完整验收。
+
+### 内置 IP 目录
+
+用户自研 IP 不收录。不得从工程盘点、工作区、锁文件、缓存或经验回填自动提取目录条目。仅在维护者明确收录适配时，按[目录说明](docs/ip-catalog.zh-CN.md)核对来源、版本、摘要及接口，将适配元数据纳入 Git。同步更新 ip_manager.py 的 CATALOG_FILES、pyproject.toml 的安装资源和 .gitignore 例外，核对暂存文件和最终 wheel。禁止把 IP 工程、手册、原始报告、发布包或用户的本地清单一同提交。
 
 ### 图表与产品手册
 

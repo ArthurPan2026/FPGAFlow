@@ -35,7 +35,7 @@ def _render(name: str, template: str) -> dict[str, bytes]:
         "rtl/top.v": family + ".v", "tests/tb.sv": family + "_tb.sv",
         "tools/run.py": "run.py", "tools/vivado.tcl": "vivado.tcl",
         "tools/route.tcl": "route.tcl", "constraints/ooc.xdc": family + ".xdc",
-        ".gitignore": "ignore",
+        ".gitignore": "ignore", ".gitattributes": "attributes",
     }
     output = {}
     from .ip_verify import RIGHTS

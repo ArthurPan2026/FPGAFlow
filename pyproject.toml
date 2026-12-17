@@ -20,10 +20,14 @@ fpga-flow = "fpga_flow.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+exclude = ["fpga_flow.catalog", "fpga_flow.catalog.*"]
 
 [tool.setuptools.package-data]
 fpga_flow = [
-    "schema/*.json", "profiles/*.toml", "catalog/*.toml", "ip_templates/*.in",
+    "schema/*.json", "profiles/*.toml", "ip_templates/*.in",
+    "catalog/EmbeddedAudioIP-0.2.0.toml",
+    "catalog/EmbeddedAudioIP.toml",
+    "catalog/EmbeddedVideoIP.toml",
     "knowledge_data/*.toml", "knowledge_data/fpga-flow-ip/*.md",
     "knowledge_data/fpga-flow-ip/*.txt",
     "knowledge_data/fpga-flow-ip/references/*.md",
