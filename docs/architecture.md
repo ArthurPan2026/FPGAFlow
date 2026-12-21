@@ -6,9 +6,14 @@
 
 ![Manifest, execution and evidence layers](figures/flow-overview.svg)
 
-*Fig. 1. Projects define files and board behavior. The engine manages dependencies, fingerprints, caches and locks.* [Draw.io source](figures/flow-overview.drawio)
+*Fig. 1. The application defines sources, tests and board behavior. The engine orders dependencies, checks reuse, locks resources and records each run.* [Draw.io source](figures/flow-overview.drawio)
 
-The CLI selects `--project`, `--config` or `--workspace`. Inventory reads XPR, BD, IP-XACT and explicit sources. The stage engine orders dependencies, runs argv commands or invokes providers and streams stdout and stderr to the run directory. AMD providers handle JTAG and QSPI. UART runs project assertions.
+| Step | Engine responsibility | What to review |
+| --- | --- | --- |
+| Read the manifest | Resolve `--project`, `--config` or `--workspace` and inventory XPR, BD, IP-XACT and source references. | Project root, target board and build inputs |
+| Schedule stages | Run commands or tool adapters in dependency order. Capture standard output and errors in the run directory. | Stage order, reasons for reuse and tool versions |
+| Access devices | AMD adapters handle JTAG and QSPI. The UART adapter runs declared commands and assertions. | Device identity, authorization and measured responses |
+
 
 Zynq JTAG requires the XSDB Tcl CLI. XSCT-only stages fail before discovery. Project scripts run Vitis platform and domain APIs through `vitis -s` in their own environment, separate from Python 3.15.
 
@@ -16,7 +21,7 @@ Zynq JTAG requires the XSDB Tcl CLI. XSCT-only stages fail before discovery. Pro
 
 ![Release, import, consumer build and deployment](figures/workspace-dag.svg)
 
-*Fig. 2. Dependencies carry artifact identity. Consumer tests are optional.* [Draw.io source](figures/workspace-dag.drawio)
+*Fig. 2. Follow the arrows from the upper left through packaging, import, application build and deployment. The dashed line points to the workspace record. Regression is optional in this example. The workspace manifest defines the actual dependencies.* [Draw.io source](figures/workspace-dag.drawio)
 
 `flow` calls a project stage. `artifact_import` checks release ZIP members, SHA256SUMS, version, VLNV, revision and source commit, records tree hashes before and after import and restores directories if replacement fails. Host locks protect shared `resources`. Failed nodes block descendants. Include optional nodes with `--include-optional`. See [workspaces](workspaces.md).
 

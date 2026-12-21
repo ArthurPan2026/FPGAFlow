@@ -1,17 +1,18 @@
 # FPGAFlow
 
-**面向 AI 智能体的 FPGA 工程设计、验证、优化与交付平台。** 工程师与智能体共用工程清单、实验记录和验证证据，在有限计算预算下协同使用 Vivado、Vitis 和开源验证工具。
+[English](README.md) · **简体中文**　|　[快速开始](#快速开始) · [架构导读](docs/walkthrough.zh-CN.md) · [智能体工作流](docs/agent-workflow.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md)
 
-从 [工程摘要、实现限额与候选复核](docs/optimization.zh-CN.md) 开始。进入已配置的工程运行 `fpga-flow brief --json`，查看近期结果及下一步建议。只读查询不授予部署权限。
+**FPGAFlow 是面向 AI 智能体的 FPGA 工程设计、验证、优化与交付平台。** 工程师在 `fpga-project.toml` 中声明源码、工具、阶段依赖和验收条件。智能体据此规划任务，在给定的计算预算内调用 Vivado、Vitis 和开源验证工具，保留现有的 Tcl、Python 和测试脚本。
 
-[English](README.md) · **简体中文**　|　[快速开始](#快速开始) · [IP 开发](docs/ip-development.zh-CN.md) · [智能体工作流](docs/agent-workflow.zh-CN.md) · [版本下载](https://github.com/ArthurPan2026/FPGAFlow/releases)
+一次 RTL 修改后，先用 `fpga-flow brief --json` 查看近期结果，再用 `fpga-flow plan --json` 核对哪些阶段需要重跑、哪些产物可以复用。两个命令都在已有清单的工程根目录运行。初次体验可直接跳到[离线示例](#快速开始)。
 
-保留现有的 Tcl、Python 和测试脚本，在 `fpga-project.toml` 中声明输入、阶段依赖、工具版本与验收条件。执行前可以看出**哪些阶段需要重跑、哪些产物可以复用**。交付时可以追溯每项结果对应的源码、工具链、测试记录和文件摘要。
 
 | 工程任务 | FPGAFlow 提供的能力 | 可核对的结果 |
 | --- | --- | --- |
 | [开发独立 IP](docs/ip-development.zh-CN.md) | 从模板建仓或接入已有工程，审查跨时钟域、复位、接口和缓冲区假设 | 设计契约、需求与测试映射、验收缺口 |
 | [迭代 RTL 和软件](docs/agent-workflow.zh-CN.md) | 按改动选择测试，核对输入指纹，协调仿真、综合、实现和软件构建 | 执行计划、复用依据、日志与报告 |
+| [规划仿真](docs/simulation.zh-CN.md) | 按套件、激励和信号有效条件对照多个仿真器 | 首个差异、运行编号与重放记录 |
+| [评估 RTL 优化](docs/optimization.zh-CN.md) | 在实现次数上限内比较同等条件下的候选方案 | 资源与时序指标、未完成的检查、可复核的补丁 |
 | [集成已发布 IP](docs/ip-catalog.zh-CN.md) | 配对硬件包与驱动包，锁定版本和参数，生成 Vivado 集成脚本 | `fpga-flow.lock`、`integrate.tcl`、`drivers.json` |
 | [部署与板测](docs/uart-validation.zh-CN.md) | 协调共享设备，按工程配置执行 XSDB/JTAG 部署与串口断言 | 目标板、命令响应、指标与判定结果 |
 | [交付与复核](docs/verification.zh-CN.md) | 审查发布计划，按交付清单打包，核对证据和摘要 | 本地交付包、`delivery.json`、`SHA256SUMS` |
@@ -26,7 +27,7 @@
 
 ### 从源码安装
 
-以下命令适用于 Linux 和 Python 3.15 及以上版本。当前工作树为 [2.0.0](CHANGELOG.zh-CN.md) 本地构建。新流程见[优化与本地交付](docs/optimization.zh-CN.md)。使用已发布版本时，请阅读对应标签下的文档。
+以下步骤使用 Linux 和 Python 3.15 或更高版本。安装完成后，示例只检查内存读写和实验预算，无需 Vivado、开发板或现成工程。使用[已发布版本](https://github.com/ArthurPan2026/FPGAFlow/releases)时，请对照相应标签下的文档。
 
 ```sh
 git clone https://github.com/ArthurPan2026/FPGAFlow.git
@@ -38,7 +39,19 @@ fpga-flow --version
 python examples/offline_review.py
 ```
 
-### 实例：将 EmbeddedVideoIP 接入应用工程
+示例应返回三个判断。出现 `blocked` 表示预算检查按预期生效。
+
+| 输出字段 | 预期结果 | 原因 |
+| --- | --- | --- |
+| `unknown` | `incomplete` | 同地址读写后，下一拍使用的数据仍为未知值 |
+| `forwarded` | `passed` | 下一拍读到了刚写入的值，符合写入转发约定 |
+| `budget` | `blocked` | 共用基线和两个候选需要 3 次实现，预算只有 2 次 |
+
+`signoff=false` 表示示例未对硬件作出签核结论。详见[示例源码](examples/offline_review.py)。
+
+### 可选示例 · 集成 EmbeddedVideoIP
+
+下文的 2.1.0 是 IP 版本，FPGAFlow 的版本仍为 2.0.0。
 
 在空目录中安装 [EmbeddedVideoIP 2.1.0](https://github.com/ArthurPan2026/EmbeddedVideoIP/releases/tag/v2.1.0) 的 HDMI 发送端。首次下载需要网络。下列步骤会校验发布包、从缓存离线同步并生成集成文件，无需启动 Vivado。
 

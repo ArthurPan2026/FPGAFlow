@@ -4,13 +4,23 @@
 
 ## 2.0.0
 
-Added the project brief, cross-entry implementation limits, checked multi-file projections, synchronous RAM diagnostics, timing path groups, XC7 BRAM placement counts and equal-budget search replay. The [architecture walkthrough](docs/walkthrough.md) includes an offline example and distribution checks.
+### Plan and execute
 
-Added bounded resource tradeoffs, advisory Pareto fronts, shared fast-plan budgets for sibling projects, packing metrics and design-review diagnostics. Fixed a Windows snapshot timestamp mismatch. Optimization bundles use audit format 2 and retain replay of historical policies.
+- Inspect recent evidence with `brief`. Fast plans use schema 4. Regenerate executable plans after upgrading.
+- Track shared implementation budgets across entry points and sibling projects. Projects declare the tool actions they permit. Vivado can share a session across stages while retaining separate receipts and recovery points.
+- Inspect multi-file source units, synchronous RAM behavior, timing paths and XC7 block RAM placement. Compare search strategies under equal budgets. Try the [offline example](docs/walkthrough.md).
 
-This build integrates five development milestones. Projects now declare reviewed tool actions. Simulation, formal proofs, OOC measurement and local delivery have distinct evidence. Added staged recovery, independent timing review, constrained RTL transformations, cross-design evaluation and offline-verifiable optimization bundles. See the [optimization guide](docs/optimization.md).
+### Evaluate and deliver
 
-Regenerate fast plans in schema 4. Independent diagnostics, shared execution budgets, proof outcome classification, comparable scenarios and offline decision review are available. Vivado sessions may be fused explicitly while retaining stage receipts. Prior experiments and archived checkpoints remain historical evidence. See [verification and delivery](docs/optimization.md).
+- Compare candidates under matched scenarios. Review resource tradeoffs, Pareto fronts, constrained RTL changes and cross-design experiments in the [optimization guide](docs/optimization.md).
+- Keep simulation, proof, out-of-context implementation and board evidence separate. Optimization bundles use audit format 2 and preserve historical decision rules for replay.
+
+### Validation fixes
+
+- Cross-check imported hardware results against original timing and DRC reports. Reject inconsistent metrics, ambiguous output mappings and inputs that change during import.
+- Report malformed proof steps and the earliest stream mismatch. Preserve global `--json` settings and return blockers when MCP rejects a blocked fast plan.
+- Resolve Vivado from the host path when no explicit tool entry is present. Include XPR provenance in IP repository entries and handle Windows snapshot timestamps consistently.
+
 
 ## 1.5.0
 

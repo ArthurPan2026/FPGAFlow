@@ -8,13 +8,16 @@
 
 [Draw.io 图源](figures/flow-overview.zh-CN.drawio)
 
-图 1 输入声明、阶段执行与证据存储。工程文件和板级语义由消费项目提供，执行引擎处理依赖、指纹、缓存与锁。
+图 1 展示一次工程任务如何执行。应用工程声明源码、测试和板级行为。引擎负责依赖排序、缓存复核、资源加锁与运行记录。
 
-CLI 解析 `--project`、`--config` 或 `--workspace`。项目描述器读取 XPR、BD、IP-XACT 与显式源码引用，生成 inventory。阶段引擎依据依赖关系选择执行顺序，并调用命令执行器或 provider。
+| 环节 | 引擎做什么 | 工程师应核对什么 |
+| --- | --- | --- |
+| 读取清单 | 解析 `--project`、`--config` 或 `--workspace` 指定的输入，盘点 XPR、BD、IP-XACT 和源码引用 | 工程根目录、目标板和实际参与构建的文件 |
+| 调度阶段 | 按依赖顺序执行命令或调用工具适配器，将标准输出与错误输出写入运行目录 | 阶段顺序、缓存依据和工具版本 |
+| 访问设备 | AMD 适配器处理 JTAG、QSPI 操作，串口适配器执行声明的命令及断言 | 设备身份、授权范围和实测响应 |
 
-AMD provider 执行 JTAG、QSPI 等操作，UART provider 执行项目声明的命令与断言。进程使用 argv 启动，stdout/stderr 持续保存到运行目录。
+Zynq JTAG 适配器使用 XSDB Tcl 命令行。仅配置 XSCT 的 JTAG 阶段会在工具探测前收到迁移提示。应用工程可通过 `vitis -s` 创建平台和软件域，让 Vitis Python API 在厂商工具环境中运行，与 FPGAFlow 的 Python 3.15 环境分开。
 
-Zynq JTAG provider 只使用 XSDB Tcl CLI。Vitis Python API 由消费项目的声明式命令阶段调用，例如用 `vitis -s` 创建平台和 domain；Flow 不把 AMD Python 模块加载到自身的 Python 3.15 进程中。XSCT-only JTAG 阶段会在工具探测前失败并给出迁移提示。
 
 ## 跨项目 DAG
 
@@ -22,7 +25,7 @@ Zynq JTAG provider 只使用 XSDB Tcl CLI。Vitis Python API 由消费项目的�
 
 [Draw.io 图源](figures/workspace-dag.zh-CN.drawio)
 
-图 2 共享 IP 从 canonical 源码经过发布校验后导入消费工程。依赖边携带产物身份，可选回归由运行参数选择。
+图 2 从左上角开始，沿箭头读取共享 IP 的打包、导入、应用构建和部署流程。虚线指向工作区记录。图中的回归节点为可选项，实际依赖关系由工作区清单决定。
 
 workspace 节点有 `flow` 和 `artifact_import` 两类。前者调用项目阶段，后者消费成功 release 的 IP 与 PS ZIP。导入核对 `SHA256SUMS`、包成员、版本、VLNV、revision 和来源提交，保存替换前后目录树哈希。替换失败时恢复已有目录。
 

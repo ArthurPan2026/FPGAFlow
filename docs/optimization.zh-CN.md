@@ -1,8 +1,16 @@
 # 从验证目标到本地 RTL 变更包
 
-[English](optimization.md) · [工程工作流](agent-workflow.zh-CN.md) · [仿真契约](simulation.zh-CN.md) · [可编辑架构图](figures/simulation.zh-CN.drawio)
+[English](optimization.md) · [智能体工作流](agent-workflow.zh-CN.md) · [仿真契约](simulation.zh-CN.md) · [架构导读](walkthrough.zh-CN.md)
 
-![受限计划与证据](figures/simulation.zh-CN.svg)
+先确定要回答的工程问题，再决定是否消耗一次新的物理实现预算。
+
+| 工程问题 | 从哪里开始 | 何时继续 |
+| --- | --- | --- |
+| 这次改动影响哪些检查？ | `brief`、`fast-plan` | 核对输入、受影响的套件和执行范围 |
+| 哪个设计值得进入实现？ | `candidate`、`staged` | 确认候选满足前置验证条件，且预算允许 |
+| 哪些结果可以直接比较？ | `timing-review`、`timing-recheck` | 对齐器件、时钟约束和场景，单独列出缺失证据 |
+| 是否采纳优化？ | `optimize plan`、`verify-optimization` | 按目标与硬限制复核测量值、补丁和收据 |
+
 
 ## 准备
 
@@ -138,7 +146,7 @@ fpga-flow state-review inventory.json --json
 
 工作区影响报告依据指定生产者和变更类型得出，须另行核对共享依赖锁，不授权导入、部署和缓存复用。state-review 输入 JSON 包含 before、proposed、allowed 和可选的 restored。各状态以键值快照或摘要表示，allowed 指定可变更键。此命令只检查传入记录，不连接或恢复实际设备。
 
-## 1.6 · 统一验证
+## 统一验证
 
 快速计划默认采用第 4 版格式，旧计划需要重新生成。quick-validation 先按变更路径选择独立仿真。diagnose 适用于有限范围排错，使用相同的快速停止机制。compare-candidates 显式绑定两个及以上设计。regression 保留项目规则和受影响套件。正式交付继续走独立发布入口。
 
@@ -153,7 +161,7 @@ fpga-flow timing-recheck --run-id "$RUN_ID" --scenario 720p60 --min-setup 0.5 --
 fpga-flow impl-history --stage hardware --max-attempts 2 --json
 ```
 
-## 1.7 · 分段恢复与多场景时序
+## 分段恢复与多场景时序
 
 独立单时钟模块使用[分段实验规范](../src/fpga_flow/schema/staged-v1.schema.json)。先通过 SBY 和 EQY。synth、opt、place、route 和 report 各有独立收据，记录工具、源文件、约束、上游 DCP 和输出摘要。start 是允许开始的最早动作。缺少前置检查点时阻止执行。相同命令的 run 还需附上最新计划编号。恢复期间不重新运行有效上游。实际脚本只支持受限单时钟 XDC。严格项目单独 staged 入口只做规划，执行须在已批准的优化流程内。
 
@@ -167,11 +175,11 @@ fpga-flow transform run --seconds 150 --plan-id "$TRANSFORM_ID" --json
 fpga-flow transform show --seconds 150 --json
 ```
 
-## 1.8 · 受约束的结构变换
+## 受约束的结构变换
 
 [transforms.json](../src/fpga_flow/schema/transforms-v1.schema.json) 生成隔离的无符号算术、流水或单写单读内核。用相同向量比较参考和候选，并确认注入的错误会被捕获。算术还执行有界 SAT 检查。Yosys 映射用于局部筛选，LUTRAM 原语与组合 LUT 分栏。实现时序、系统接口和真实碰撞行为均需独立核验。工程候选通过 [candidates.json](../src/fpga_flow/schema/candidates-v1.schema.json) 登记。候选间只允许 DUT 身份不同，使用同一测试台、激励、验证契约与相同指令的物理实测对照。
 
-## 1.9 · 跨设计实验
+## 跨设计实验
 
 [transfer.json](../src/fpga_flow/schema/transfer-v1.schema.json) 和[合成示例](../examples/transfer.json) 描述可移植经验。按设备、工具、目标时钟与设计特征过滤。按设计和时间隔离回测。单一设计的重复实验不能形成独立设计样本。推荐要求至少三个能按时间复核的独立留出设计。在最近至多八个留出设计中，任一指标的归一化平均绝对误差高于直接沿用基线时，停止推荐。耗时预留在历史上沿基础上加上窗口中最严重的低估值。首次分布突变仍可能超出估算，实际执行仍受独立预算约束。推荐仅供排序，不作为交付证据。运行仓库中的 scripts/audit_iterations.py 可独立回放[历史判定样例](../examples/iteration-audit.json)。
 
@@ -186,7 +194,7 @@ fpga-flow optimize verify --plan-id "$GOAL_ID" --json
 fpga-flow verify-optimization "$BUNDLE" --receipt-sha256 "$RECEIPT_SHA256" --json
 ```
 
-## 2.0 · 自动选择和交付
+## 自动选择和交付
 
 [optimization.json](../src/fpga_flow/schema/optimization-v1.schema.json) 以项目候选清单为入口。bindings 将套件映射到实际证明与实现的 campaign 和 variant。负例可使用 null，不得晋级。priority 按顺序定义目标，minimum_gain 是第一个目标要求的最小改善量。limits 定义硬限制。实际实现上限不得超过项目 implementation_ceiling。优化器优先读取有效观测，必要时执行短测、证明和预算允许的新分段 OOC。对配对结果取各项最差改善量，禁止其他资源或时序退化。优先顺序在 Pareto 候选中作最终选择。
 

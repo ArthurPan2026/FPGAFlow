@@ -23,34 +23,34 @@
         <mxCell id="label2" value="执行引擎" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#1d4ed8;strokeColor=none;strokeWidth=1.58;fillColor=none;align=center;verticalAlign=middle;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="80" y="285" width="150" height="50" as="geometry" />
         </mxCell>
-        <mxCell id="label3" value="工具与记录" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#047857;strokeColor=none;strokeWidth=1.58;fillColor=none;align=center;verticalAlign=middle;fontStyle=1;" vertex="1" parent="1">
+        <mxCell id="label3" value="执行与记录" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#047857;strokeColor=none;strokeWidth=1.58;fillColor=none;align=center;verticalAlign=middle;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="80" y="480" width="150" height="50" as="geometry" />
         </mxCell>
-        <mxCell id="project" value="项目清单&#xA;源码 · 工程 · 测试" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#475569;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
+        <mxCell id="project" value="工程清单&#xa;源码与测试" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#475569;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="270" y="90" width="230" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="workspace" value="跨项目清单&#xA;依赖边 · 导入规则" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#475569;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
+        <mxCell id="workspace" value="工作区清单&#xa;项目依赖与导入规则" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#475569;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="570" y="90" width="230" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="host" value="主机配置&#xA;工具路径 · 设备连接" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#475569;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
+        <mxCell id="host" value="主机配置&#xa;工具路径与设备连接" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#475569;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="870" y="90" width="230" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="parser" value="解析与调度&#xA;CLI · inventory · DAG" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#1d4ed8;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
+        <mxCell id="parser" value="工程盘点&#xa;确定依赖顺序" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#1d4ed8;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="270" y="270" width="230" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="identity" value="产物身份&#xA;指纹 · 缓存 · 校验" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#1d4ed8;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
+        <mxCell id="identity" value="复用检查&#xa;核对输入与产物" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#1d4ed8;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="570" y="270" width="230" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="runner" value="阶段执行&#xA;资源锁 · provider" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#1d4ed8;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
+        <mxCell id="runner" value="阶段执行&#xa;资源锁与工具适配器" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#1d4ed8;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="870" y="270" width="230" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="tools" value="AMD 工具链&#xA;Vivado · Vitis · Bootgen" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#047857;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
+        <mxCell id="tools" value="AMD 工具链&#xa;Vivado、Vitis、Bootgen" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#047857;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="270" y="465" width="230" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="board" value="设备操作&#xA;JTAG · QSPI · UART" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#047857;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
+        <mxCell id="board" value="板级操作&#xa;JTAG、QSPI、UART" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#047857;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="570" y="465" width="230" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="record" value="运行档案&#xA;run ID · 哈希 · 日志" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#047857;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
+        <mxCell id="record" value="运行记录&#xa;编号、摘要与日志" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#047857;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="870" y="465" width="230" height="80" as="geometry" />
         </mxCell>
         <mxCell id="layer-input-engine" style="rounded=0;html=0;whiteSpace=nowrap;fontFamily=Microsoft YaHei;fontSize=19;fontColor=#0f172a;strokeColor=#1d4ed8;strokeWidth=1.90;edgeStyle=none;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1">

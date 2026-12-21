@@ -2,7 +2,19 @@
 
 **English** · [简体中文](agent-workflow.zh-CN.md)
 
-`fpga-project.toml` defines the project boundary, board, tools, stage graph, iteration rules, gates and delivery policy. A project can occupy a subdirectory of a Git repository. Runs store inventory, plans, logs and artifacts. Local state stores tasks, checkpoints, approvals and handoffs.
+`fpga-project.toml` defines the project boundary, board, tools, dependencies, acceptance criteria and delivery policy. A project may occupy a subdirectory of a Git repository. Run directories hold inventories, plans, logs and artifacts. Host state holds tasks, checkpoints, approvals and handoffs.
+
+## Resume an existing task
+
+Run these read-only queries from the project root. Confirm the project and board before scheduling new work.
+
+```sh
+fpga-flow brief --json
+fpga-flow status --json
+fpga-flow plan --json
+```
+
+Read recent results and recommendations in `brief`, find run records through `status` and inspect dependencies and reuse decisions in `plan`. If a fast plan returns `blocked`, address its `blockers` and regenerate the plan. Execution, approval and deployment each have separate requirements.
 
 ## Check targets and cache decisions before building
 

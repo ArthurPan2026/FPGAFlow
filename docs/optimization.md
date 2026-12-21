@@ -1,8 +1,16 @@
 # From a verification goal to a local RTL proposal
 
-[简体中文](optimization.zh-CN.md) · [Agent workflow](agent-workflow.md) · [Simulation contract](simulation.md) · [Editable architecture](figures/simulation.drawio)
+[简体中文](optimization.zh-CN.md) · [Agent workflow](agent-workflow.md) · [Simulation contract](simulation.md) · [Architecture walkthrough](walkthrough.md)
 
-![Plans and evidence](figures/simulation.svg)
+Choose the engineering question before spending an implementation run.
+
+| Question | Start with | Check before proceeding |
+| --- | --- | --- |
+| What does the change affect? | `brief`, `fast-plan` | Inputs, affected suites and execution scope |
+| Which designs warrant implementation? | `candidate`, `staged` | Prerequisite checks and remaining budget |
+| Which measurements are comparable? | `timing-review`, `timing-recheck` | Matched devices, clock constraints and scenarios, with gaps listed separately |
+| Should we adopt the change? | `optimize plan`, `verify-optimization` | Measurements, patch and receipt against the objectives and hard limits |
+
 
 ## Setup
 
@@ -138,7 +146,7 @@ Use next_experiment or optimize recommend for missing comparisons. Require a com
 
 Workspace impact reports apply only to the declared producer and type of change. Recheck shared dependency locks. They authorize no imports, deployments or cache use. State-review takes JSON containing before, proposed, allowed and optionally restored. Values represent per-item snapshots or digests. The allowed list specifies keys permitted to change. This checks supplied records only. It neither accesses nor restores a real device.
 
-## 1.6 · Unified verification
+## Unified verification
 
 Regenerate old fast plans in the v4 format. The default quick-validation goal selects independent simulations by changed path. Diagnose uses the same fail-fast mechanism for scoped investigation. Compare-candidates binds at least two designs. Regression preserves project rules and affected suites. Release acceptance remains a separate workflow.
 
@@ -153,7 +161,7 @@ fpga-flow timing-recheck --run-id "$RUN_ID" --scenario 720p60 --min-setup 0.5 --
 fpga-flow impl-history --stage hardware --max-attempts 2 --json
 ```
 
-## 1.7 · Recovery and timing scenarios
+## Recovery and timing scenarios
 
 Use the [staged study schema](../src/fpga_flow/schema/staged-v1.schema.json) for standalone single-clock designs. Establish SBY and EQY evidence first. Stages synth, opt, place, route and report have distinct receipts binding tools, sources, constraints, upstream checkpoints and output hashes. Start is the earliest permitted action. Missing prerequisites block execution. Repeat the scope with the latest plan ID to run. Existing validated upstream stages are preserved. The adapter accepts a limited single-clock XDC subset. Strict projects use staged in planning mode and execute inside an approved optimization workflow.
 
@@ -167,11 +175,11 @@ fpga-flow transform run --seconds 150 --plan-id "$TRANSFORM_ID" --json
 fpga-flow transform show --seconds 150 --json
 ```
 
-## 1.8 · Constrained transformations
+## Constrained transformations
 
 [transforms.json](../src/fpga_flow/schema/transforms-v1.schema.json) generates isolated unsigned arithmetic, pipelined or single-write single-read kernels. The reference and candidate share vectors, and a deliberately broken control must fail. Arithmetic also uses bounded SAT checks. Yosys estimates local resources, with LUTRAM cells separate from logic LUTs. Verify integrated timing, interfaces and actual collision semantics independently. Register project alternatives in [candidates.json](../src/fpga_flow/schema/candidates-v1.schema.json). Compare designs under the same testbench, stimuli, contracts and matched implementation directives.
 
-## 1.9 · Cross-design experiments
+## Cross-design experiments
 
 The [transfer schema](../src/fpga_flow/schema/transfer-v1.schema.json) and [synthetic example](../examples/transfer.json) describe portable observations. Filter by device, tools, clock and design features. Separate designs and timestamps during backtesting. Repeated measurements from one design do not establish independent samples. Require at least three earlier independent holdouts. Abstain if normalized mean absolute error on any metric exceeds the unchanged baseline across the latest eight available holdouts. Add the largest recent cost underestimate to the observed upper estimate. The first regime shift can still exceed that estimate, so enforce execution budgets separately. Recommendations guide ordering only. Use scripts/audit_iterations.py in the checkout to replay the [policy fixtures](../examples/iteration-audit.json).
 
@@ -186,7 +194,7 @@ fpga-flow optimize verify --plan-id "$GOAL_ID" --json
 fpga-flow verify-optimization "$BUNDLE" --receipt-sha256 "$RECEIPT_SHA256" --json
 ```
 
-## 2.0 · Automatic selection and delivery
+## Automatic selection and delivery
 
 [optimization.json](../src/fpga_flow/schema/optimization-v1.schema.json) refers to the project candidate matrix. Bind suites to their proof and implementation campaign and variant. A negative control may have a null binding and cannot advance. Priority orders the objectives. Minimum_gain specifies the minimum improvement in the first objective. Limits are hard constraints. The run budget cannot exceed implementation_ceiling. Use eligible measurements first, then fill missing simulations and proofs. New staged OOC work requires sufficient budget. Rank the worst gain across matched pairs, disallow resource or timing regression and use the declared priority to break ties on the Pareto front.
 

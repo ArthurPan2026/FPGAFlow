@@ -23,7 +23,7 @@
         <mxCell id="label2" value="Engine" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#1d4ed8;strokeColor=none;strokeWidth=1.58;fillColor=none;align=center;verticalAlign=middle;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="80" y="285" width="150" height="50" as="geometry" />
         </mxCell>
-        <mxCell id="label3" value="Outputs" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#047857;strokeColor=none;strokeWidth=1.58;fillColor=none;align=center;verticalAlign=middle;fontStyle=1;" vertex="1" parent="1">
+        <mxCell id="label3" value="Execution" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#047857;strokeColor=none;strokeWidth=1.58;fillColor=none;align=center;verticalAlign=middle;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="80" y="480" width="150" height="50" as="geometry" />
         </mxCell>
         <mxCell id="project" value="Project manifest&#xa;Sources and tests" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#0f172a;strokeColor=#475569;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
@@ -35,22 +35,22 @@
         <mxCell id="host" value="Host settings&#xa;Tools and devices" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#0f172a;strokeColor=#475569;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="870" y="90" width="230" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="parser" value="CLI and inventory&#xa;DAG scheduling" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#0f172a;strokeColor=#1d4ed8;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
+        <mxCell id="parser" value="Project inventory&#xa;Dependency order" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#0f172a;strokeColor=#1d4ed8;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="270" y="270" width="230" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="identity" value="Artifact identity&#xa;Hashes and cache" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#0f172a;strokeColor=#1d4ed8;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
+        <mxCell id="identity" value="Reuse checks&#xa;Inputs and artifacts" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#0f172a;strokeColor=#1d4ed8;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="570" y="270" width="230" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="runner" value="Stage execution&#xa;Locks and providers" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#0f172a;strokeColor=#1d4ed8;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
+        <mxCell id="runner" value="Stage execution&#xa;Locks and tool adapters" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#0f172a;strokeColor=#1d4ed8;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="870" y="270" width="230" height="80" as="geometry" />
         </mxCell>
         <mxCell id="tools" value="AMD tools&#xa;Vivado, Vitis, Bootgen" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#0f172a;strokeColor=#047857;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="270" y="465" width="230" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="board" value="Board operations&#xa;JTAG, QSPI, UART" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#0f172a;strokeColor=#047857;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
+        <mxCell id="board" value="Board access&#xa;JTAG, QSPI, UART" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#0f172a;strokeColor=#047857;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="570" y="465" width="230" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="record" value="Run archive&#xa;IDs, hashes and logs" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#0f172a;strokeColor=#047857;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
+        <mxCell id="record" value="Run records&#xa;IDs, hashes and logs" style="rounded=1;absoluteArcSize=1;arcSize=16;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#0f172a;strokeColor=#047857;strokeWidth=1.58;fillColor=#ffffff;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="870" y="465" width="230" height="80" as="geometry" />
         </mxCell>
         <mxCell id="layer-input-engine" style="rounded=0;html=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=19;fontColor=#0f172a;strokeColor=#1d4ed8;strokeWidth=1.90;edgeStyle=none;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1">

@@ -1,17 +1,18 @@
 # FPGAFlow
 
-**FPGA design, verification, optimization and delivery for AI agents.** Engineers and agents share project manifests, experiment records and verification evidence across Vivado, Vitis and open-source tools within a compute budget.
+**English** · [简体中文](README.zh-CN.md)　|　[Quick start](#quick-start) · [Architecture walkthrough](docs/walkthrough.md) · [Agent workflow](docs/agent-workflow.md) · [Changelog](CHANGELOG.md)
 
-Start with the [project brief, implementation limits and candidate review](docs/optimization.md). Run `fpga-flow brief --json` in a configured project for recent results and recommended next actions. Read-only queries do not authorize deployment.
+**FPGAFlow helps AI agents design, verify, optimize and deliver FPGA projects.** Engineers declare sources, tools, dependencies and acceptance criteria in `fpga-project.toml`. Agents use that manifest to schedule Vivado, Vitis and open-source tools within a compute budget. Projects keep their existing Tcl, Python and test scripts.
 
-**English** · [简体中文](README.zh-CN.md)　|　[Quick start](#quick-start) · [IP development](docs/ip-development.md) · [Agent workflow](docs/agent-workflow.md) · [Releases](https://github.com/ArthurPan2026/FPGAFlow/releases)
+After an RTL change, run `fpga-flow brief --json` to review recent results, then `fpga-flow plan --json` to see what must run again and which artifacts can be reused. Run both commands from a project root with a manifest. New users can start with the [offline example](#quick-start).
 
-Keep your Tcl, Python and test scripts. Declare their inputs, dependencies, tool versions and acceptance criteria in `fpga-project.toml`. Before launching a build, see **what must run again and which artifacts are reusable**. At delivery, trace each result to its source revision, toolchain, test record and file digest.
 
 | Engineering task | What FPGAFlow does | What you can inspect |
 | --- | --- | --- |
 | [Develop standalone IP](docs/ip-development.md) | Start from a template or adopt an existing project. Review clock crossings, resets, interface assumptions and buffer capacity. | Design contracts, requirement coverage and missing evidence |
 | [Iterate on RTL and software](docs/agent-workflow.md) | Select tests by changed path, verify input fingerprints and schedule simulation, synthesis, implementation and software builds. | Plans, cache decisions, logs and reports |
+| [Plan simulations](docs/simulation.md) | Compare backends using the same suite, stimulus and signal validity rules. | First divergence, run IDs and replay records |
+| [Evaluate RTL changes](docs/optimization.md) | Compare candidates under matched conditions and a fixed implementation budget. | Resource and timing metrics, outstanding checks and a reviewable patch |
 | [Integrate released IP](docs/ip-catalog.md) | Pair hardware and driver packages, pin versions and settings, and generate Vivado integration scripts. | `fpga-flow.lock`, `integrate.tcl` and `drivers.json` |
 | [Deploy and test on boards](docs/uart-validation.md) | Coordinate shared devices, deploy with XSDB over JTAG and check UART responses. | Board identity, command responses, metrics and verdicts |
 | [Deliver and verify](docs/verification.md) | Review the release plan, assemble the requested files and verify evidence and digests. | Local bundle, `delivery.json` and `SHA256SUMS` |
@@ -26,7 +27,7 @@ Keep your Tcl, Python and test scripts. Declare their inputs, dependencies, tool
 
 ### Install from source
 
-These commands use Linux and Python 3.15 or later. This development tree targets [2.0.0](CHANGELOG.md). See [optimization and local delivery](docs/optimization.md). For a published build, use the documentation at its release tag.
+Use Linux and Python 3.15 or later. Once installed, the example checks memory behavior and experiment budgets without Vivado, a board or an existing project. For [published builds](https://github.com/ArthurPan2026/FPGAFlow/releases), use the documentation at the corresponding tag.
 
 ```sh
 git clone https://github.com/ArthurPan2026/FPGAFlow.git
@@ -38,7 +39,19 @@ fpga-flow --version
 python examples/offline_review.py
 ```
 
-### Example: integrate EmbeddedVideoIP into an application
+Expect three verdicts. A `blocked` result means the budget check worked as intended.
+
+| Field | Expected result | Reason |
+| --- | --- | --- |
+| `unknown` | `incomplete` | The consumer reads an unknown value one cycle after a same-address collision. |
+| `forwarded` | `passed` | The next read returns the newly written value as the forwarding policy requires. |
+| `budget` | `blocked` | A shared baseline and two candidates require three implementations. The budget allows two. |
+
+The [example](examples/offline_review.py) reports `signoff=false` because it makes no hardware signoff decision.
+
+### Optional example · Integrate EmbeddedVideoIP
+
+Version 2.1.0 below identifies the IP. FPGAFlow remains at 2.0.0.
 
 Install the HDMI transmitter from [EmbeddedVideoIP 2.1.0](https://github.com/ArthurPan2026/EmbeddedVideoIP/releases/tag/v2.1.0) in an empty directory. The first download needs network access. Package verification, offline sync from the cache and script generation all work without launching Vivado.
 

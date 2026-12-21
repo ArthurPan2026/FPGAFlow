@@ -2,7 +2,11 @@
 
 [English](simulation.md) · [智能体工作流](agent-workflow.zh-CN.md) · [可编辑架构图](figures/simulation.zh-CN.drawio)
 
-![仿真架构](figures/simulation.zh-CN.svg)
+![从输入规划到仿真结果重放](figures/simulation.zh-CN.svg)
+
+**先区分运行、比较和重放。** `sim run` 检查单个后端的结果，`sim compare` 对照不同后端的采样轨迹，`sim replay` 按历史编号核对输入身份后重新执行。只想查记录时使用 `sim history`。
+
+例如，若契约写明 `valid_when = {"data": "valid"}`，则 `valid=0` 时两个后端的数据可以不同。先核对激励与控制位，再查看有效周期内的首个差异。保留原始差异有助于排查初始化行为。
 
 ## 首次运行
 

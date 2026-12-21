@@ -2,7 +2,11 @@
 
 [简体中文](simulation.zh-CN.md) · [Agent workflow](agent-workflow.md) · [Editable diagram](figures/simulation.drawio)
 
-![Simulation architecture](figures/simulation.svg)
+![From simulation inputs to replay](figures/simulation.svg)
+
+Use `sim run` to check a backend, `sim compare` to compare sampled traces across backends and `sim replay` to rerun a recorded case after checking input identity. Use `sim history` to inspect records without rerunning them.
+
+For example, with `valid_when = {"data": "valid"}`, two backends may produce different data when `valid=0`. Check the stimulus and control signals first, then locate the first divergence on a valid cycle. Raw differences can still help diagnose initialization.
 
 ## First run
 
