@@ -17,7 +17,7 @@ python examples/offline_review.py
 
 ![架构](figures/platform.zh-CN.svg)
 
-图中每行描述一种责任。审阅、运行、验收可以分开完成。[命令行](../src/fpga_flow/cli.py)和 [MCP](../src/fpga_flow/mcp_server.py)使用相同的工程引擎。智能体选择目标和备选方案，工程声明决定工具动作和必测范围，执行器负责检查身份、权限与预算。
+工程师和智能体通过[命令行](../src/fpga_flow/cli.py)与 [MCP](../src/fpga_flow/mcp_server.py)使用同一执行引擎。横向阅读四项工程任务，向下看执行引擎如何依据工程声明检查身份、权限与预算。外部工具、工程记录与板卡各有独立的使用条件。参阅[设计原理](principles.zh-CN.md)。
 
 | 阅读顺序 | 要解释的问题 | 源码入口与练习 |
 |---|---|---|

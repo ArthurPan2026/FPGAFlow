@@ -1,33 +1,60 @@
 # FPGAFlow
 
-**English** · [简体中文](README.zh-CN.md)　|　[Quick start](#quick-start) · [Architecture walkthrough](docs/walkthrough.md) · [Agent workflow](docs/agent-workflow.md) · [Changelog](CHANGELOG.md)
+**FPGA Engineering for AI Agents**　·　`V2.0.0`　·　`Python ≥ 3.15`　·　[Apache-2.0](LICENSE)
 
-**FPGAFlow helps AI agents design, verify, optimize and deliver FPGA projects.** Engineers declare sources, tools, dependencies and acceptance criteria in `fpga-project.toml`. Agents use that manifest to schedule Vivado, Vitis and open-source tools within a compute budget. Projects keep their existing Tcl, Python and test scripts.
+[![CI](https://github.com/ArthurPan2026/FPGAFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/ArthurPan2026/FPGAFlow/actions/workflows/ci.yml)
+[![Documentation](https://github.com/ArthurPan2026/FPGAFlow/actions/workflows/documentation.yml/badge.svg)](https://github.com/ArthurPan2026/FPGAFlow/actions/workflows/documentation.yml)
 
-After an RTL change, run `fpga-flow brief --json` to review recent results, then `fpga-flow plan --json` to see what must run again and which artifacts can be reused. Run both commands from a project root with a manifest. New users can start with the [offline example](#quick-start).
+**English** · [简体中文](README.zh-CN.md)　|　[Quick start](#quick-start) · [User guide](docs/index.md) · [Design principles](docs/principles.md) · [Case studies](docs/cases.md) · [Changelog](CHANGELOG.md)
 
+**FPGAFlow is an FPGA design, verification, optimization, and delivery platform for AI agents. It combines a unified project model, reproducible experiment management, automated toolchain orchestration, and auditable verification evidence to help AI agents develop and optimize complex FPGA systems under limited computational resources.**
 
-| Engineering task | What FPGAFlow does | What you can inspect |
+![Engineers and agents share a project manifest, execution engine and verification records](docs/figures/platform.svg)
+
+[Editable overview](docs/figures/platform.drawio) · [Architecture](docs/architecture.md) · [Trace a request through the source](docs/walkthrough.md)
+
+## Why FPGAFlow?
+
+After an RTL change, which tests should run first? Does yesterday’s implementation report still apply? If there is time for one more place-and-route run, which candidate should get it?
+
+Simulation, synthesis, implementation, software builds and board tests often take place in different tools. To use a result, an engineer needs to know which sources and constraints the tool read and which board and operating mode the result covers.
+
+FPGAFlow connects those records. Engineers declare inputs, dependencies, tool actions and acceptance criteria in `fpga-project.toml`, keeping their Tcl, Python and test scripts. An external agent queries the project, proposes changes and requests execution through the command-line interface (CLI) or Model Context Protocol (MCP). Each experiment leaves evidence for the next iteration and for human review.
+
+| Capability | Engineering task | What to inspect |
 | --- | --- | --- |
-| [Develop standalone IP](docs/ip-development.md) | Start from a template or adopt an existing project. Review clock crossings, resets, interface assumptions and buffer capacity. | Design contracts, requirement coverage and missing evidence |
-| [Iterate on RTL and software](docs/agent-workflow.md) | Select tests by changed path, verify input fingerprints and schedule simulation, synthesis, implementation and software builds. | Plans, cache decisions, logs and reports |
-| [Plan simulations](docs/simulation.md) | Compare backends using the same suite, stimulus and signal validity rules. | First divergence, run IDs and replay records |
-| [Evaluate RTL changes](docs/optimization.md) | Compare candidates under matched conditions and a fixed implementation budget. | Resource and timing metrics, outstanding checks and a reviewable patch |
-| [Integrate released IP](docs/ip-catalog.md) | Pair hardware and driver packages, pin versions and settings, and generate Vivado integration scripts. | `fpga-flow.lock`, `integrate.tcl` and `drivers.json` |
-| [Deploy and test on boards](docs/uart-validation.md) | Coordinate shared devices, deploy with XSDB over JTAG and check UART responses. | Board identity, command responses, metrics and verdicts |
-| [Deliver and verify](docs/verification.md) | Review the release plan, assemble the requested files and verify evidence and digests. | Local bundle, `delivery.json` and `SHA256SUMS` |
+| [Project model](docs/architecture.md) | Inventory sources, IP and constraints | Inputs, unresolved references and project boundaries |
+| [Agent coordination](docs/agent-workflow.md) | Plan checks for a change and hand off interrupted work | Plan IDs, blockers and checkpoints |
+| [Tool orchestration](docs/simulation.md) | Compare simulators under the same stimulus | Valid cycles, first divergence and logs |
+| [Experiment management](docs/principles.md) | Determine which stages must run again | Input fingerprints, tool versions and artifact hashes |
+| [Budgeted optimization](docs/optimization.md) | Screen candidates before allocating implementation runs | Resource use, timing and outstanding checks |
+| [Verification and delivery](docs/verification.md) | Check requirements against reports and delivered files | Coverage gaps, candidate patches and receipts |
 
-## Architecture
+## How an agent approaches an optimization
 
-![Project architecture](docs/figures/platform.svg)
+> Reduce the LED controller’s lookup table (LUT) count. Preserve its interface and behavior, meet or exceed baseline timing margins and allow at most three out-of-context implementations.
 
-[Editable diagram](docs/figures/platform.drawio) · [Trace a request through the source](docs/walkthrough.md)
+![Planning, evidence reuse, budget checks and the decision to iterate or submit for acceptance](docs/figures/agent-workflow.svg)
+
+[Editable workflow](docs/figures/agent-workflow.drawio) · [Planning, authorization and recovery](docs/agent-workflow.md)
+
+In an archived LED experiment, two candidates shared one baseline. A known-bad control was rejected before implementation. The three runs covered Original, Compact and the two-file Factored design. All three used Vivado 2025.2.1, an XC7Z020-CLG400-1 and a 100 MHz clock. These are routed, out-of-context (OOC) results.
+
+| Design | LUTs | Flip-flops | Worst setup slack (ns) | Worst hold slack (ns) |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 264 | 160 | 2.767 | 0.128 |
+| Compact | 253 | 160 | 3.222 | **0.160** |
+| Factored | **223** | 160 | **3.988** | 0.145 |
+
+Factored used **41 fewer LUTs (15.5%)** than Original with the same flip-flop count. Compact had the most hold margin. Both met the hard limits. The declared LUT-first policy selected Factored.
+
+The decision applies to this OOC experiment. The bundle preserves a proposed patch and its rationale. The maintainer decides whether to change production RTL. Full-system timing and board behavior require separate checks. [Review the experiment and its limits](docs/cases.md).
 
 ## Quick start
 
-### Install from source
+### 1. Run an offline example
 
-Use Linux and Python 3.15 or later. Once installed, the example checks memory behavior and experiment budgets without Vivado, a board or an existing project. For [published builds](https://github.com/ArthurPan2026/FPGAFlow/releases), use the documentation at the corresponding tag.
+Use Linux and Python 3.15 or later. After checkout and installation, the example runs without network access, Vivado, a board or an existing project.
 
 ```sh
 git clone https://github.com/ArthurPan2026/FPGAFlow.git
@@ -39,72 +66,61 @@ fpga-flow --version
 python examples/offline_review.py
 ```
 
-Expect three verdicts. A `blocked` result means the budget check worked as intended.
-
-| Field | Expected result | Reason |
-| --- | --- | --- |
-| `unknown` | `incomplete` | The consumer reads an unknown value one cycle after a same-address collision. |
-| `forwarded` | `passed` | The next read returns the newly written value as the forwarding policy requires. |
-| `budget` | `blocked` | A shared baseline and two candidates require three implementations. The budget allows two. |
-
-The [example](examples/offline_review.py) reports `signoff=false` because it makes no hardware signoff decision.
-
-### Optional example · Integrate EmbeddedVideoIP
-
-Version 2.1.0 below identifies the IP. FPGAFlow remains at 2.0.0.
-
-Install the HDMI transmitter from [EmbeddedVideoIP 2.1.0](https://github.com/ArthurPan2026/EmbeddedVideoIP/releases/tag/v2.1.0) in an empty directory. The first download needs network access. Package verification, offline sync from the cache and script generation all work without launching Vivado.
-
-```sh
-cd ..
-mkdir VideoDemo && cd VideoDemo
-fpga-flow ip info EmbeddedVideoIP
-fpga-flow ip add EmbeddedVideoIP@2.1.0 --set EmbeddedVideoIP.DIRECTION=0
-fpga-flow ip validate
-fpga-flow ip sync --offline
-fpga-flow ip generate
+```json
+{"version":"2.0.0","unknown":"incomplete","forwarded":"passed","budget":"blocked","required":3,"signoff":false}
 ```
 
-Expect `passed` from `ip validate`. Commit `fpga-flow.lock` in the application repository and ignore `.fpga-flow-ip/`. Source `.fpga-flow-ip/integrate.tcl` in an empty Vivado Block Design. The adjacent `drivers.json` lists driver sources, include paths and interface metadata.
+The [example](examples/offline_review.py) checks a read and write at the same address. An unknown value consumed one cycle later leaves the check `incomplete`. Returning the newly written value satisfies the forwarding policy. The final check reduces the budget to two runs. Scheduling three implementations is therefore `blocked` as expected. The example makes no hardware signoff decision.
 
-| Instance configuration | Video interface | PCM interface | Reference clock |
-| --- | --- | --- | --- |
-| TX · `DIRECTION=0` | Input `s_axis_video` | Input `s_axis_audio_pcm` | 50 MHz |
-| RX · `DIRECTION=1` | Output `m_axis_video` | Output `m_axis_audio_pcm` | 200 MHz |
+### 2. Connect an existing project
 
-For a receiver, repeat the installation in another empty directory with `EmbeddedVideoIP.DIRECTION=1`. Each instance has one direction. Supply clocks, resets, addresses and board connections in the application. TX can accept the EmbeddedAudioIP PCM monitor output at a matching sample rate. RX and the monitor are both sources and need separate connections. See the [integration guide](docs/ip-catalog.md).
-
-## From design review to delivery
-
-![FPGAFlow from project manifests to execution records](docs/figures/flow-overview.svg)
-
-**Existing projects.** Run `fpga-flow inspect /path/to/project --make-manifest` for a read-only inventory and a draft manifest. Review the draft. In a project with `fpga-project.toml`, run `fpga-flow doctor` and `fpga-flow plan` to inspect tool paths, stage order and cache decisions. See [workspaces](docs/workspaces.md) for dependencies across repositories.
-
-**New IP.** Preview a standalone Git project with `fpga-flow ip init MyBridge --template axis-async-bridge`. Add `--apply` to create it. Each IP lives in its own repository. The built-in catalog tracks only adapter metadata explicitly selected by FPGAFlow maintainers. User-developed IP stays outside the catalog. Share verified engineering methods through the knowledge base and keep project-specific data in its original repository.
-
-**Acceptance and delivery.** In an IP project with design contracts, review design assumptions and test coverage before scheduling expensive runs.
+If you have no manifest, run `fpga-flow inspect /path/to/project --make-manifest` and review the draft. With `fpga-project.toml` in place, run these queries from the project root.
 
 ```sh
-fpga-flow ip review cdc
-fpga-flow knowledge recommend
-fpga-flow ip acceptance plan
-fpga-flow ip delivery plan
+fpga-flow brief --json
+fpga-flow doctor --json
+fpga-flow plan --json
 ```
 
-Contract review checks declarations. Verify the implementation against netlists, constraints, post-route reports and required board tests. After testing, run `ip acceptance audit` to match evidence to the current inputs. Review `release-plan` before executing `release-run`. Use the default `ip-standard` preset or customize `[delivery]`. Recipients can check the bundle with `ip delivery verify DIR`. See [bilingual product guides and delivery](docs/ip-development.md).
+Review recent results, the tool environment, stage order and reuse decisions. Confirm the target, inputs and budget before scheduling a build. See the [user guide](docs/index.md).
 
-## Connect agents and build hosts
+### 3. Connect an AI agent
 
-Install the MCP extra with `python -m pip install '.[mcp]'` in the FPGAFlow checkout. This command serves one project over standard input and output. A client can also start it over SSH on a Linux build host.
+Install the MCP extra from the FPGAFlow checkout. The second command shows how a client launches the stdio server. Substitute the absolute path to your project manifest.
 
 ```sh
+python -m pip install '.[mcp]'
 fpga-flow --project /path/to/project/fpga-project.toml mcp
 ```
 
-Agents can inspect stage status, prepare plans, record checkpoints and hand work over. Strict mode supports one-time approvals bound to a plan. Install the `uart` extra for serial access or the `docs` extra and [typesetting dependencies](docs/ip-development.md) for PDF output.
+Try this first request in the client.
 
-[Architecture](docs/architecture.md) · [Host configuration](docs/fpga-flow.local.toml.example) · [Project workflow skill](.agents/skills/fpga-flow/SKILL.md) · [IP development skill](src/fpga_flow/knowledge_data/fpga-flow-ip/SKILL.md) · [Testing and contributions](docs/verification.md)
+> Call `project_brief` and `project_status`. Report the last successful run, missing verification evidence and the next recommended step. Do not launch a build or access a board.
 
-## License and support
+## Case studies
 
-FPGAFlow is an independent open-source project licensed under [Apache-2.0](LICENSE). Research, teaching and commercial use are welcome. Each IP project specifies its own license. See [third-party notices](src/fpga_flow/knowledge_data/fpga-flow-ip/FPGAFlow-NOTICES.txt) and [project support](docs/rights.md).
+| Project | Engineering question | Analysis |
+| --- | --- | --- |
+| LED controller | How should we trade area for setup and hold margin? | [Candidate selection](docs/cases.md#case-1) |
+| Audio stream | Why did two samples differ in a passing comparison? | [Valid cycles](docs/cases.md#case-2) |
+| Video IP | What do frame and pixel checks cover? | [Sample scope](docs/cases.md#case-3) |
+| Zynq video system | Why did 1080p60 fail despite passing setup and hold? | [Pulse width](docs/cases.md#case-4) |
+
+## Tools and environment
+
+The core runs on Python. Install external tools according to the task. Simulation backends include Icarus Verilog, Verilator, GHDL and Vivado XSim. Formal workflows use Yosys, SBY and EQY. AMD hardware and software workflows use Vivado, Vitis, Bootgen and XSDB. Backend eligibility depends on the HDL, testbench and project settings.
+
+Review the target and permissions for cross-project imports, deployment and flash operations. Run project scripts only in a trusted environment. Budgets apply to managed work. They cannot limit tools launched independently on the host.
+
+## Documentation and verification
+
+Use the [CLI and MCP reference](docs/reference.md) to find commands, agent tools and their operational effects.
+
+- **Use the platform** · [User guide](docs/index.md) · [Agent workflow](docs/agent-workflow.md) · [Simulation and replay](docs/simulation.md) · [Optimization](docs/optimization.md)
+- **Integrate a system** · [IP development](docs/ip-development.md) · [IP integration](docs/ip-catalog.md) · [Workspaces](docs/workspaces.md) · [UART acceptance](docs/uart-validation.md)
+- **Understand and verify** · [Architecture](docs/architecture.md) · [Design principles](docs/principles.md) · [Source walkthrough](docs/walkthrough.md) · [Validation record](docs/validation.md) · [Run the checks](docs/verification.md)
+- **Configure and extend** · [Host configuration](docs/fpga-flow.local.toml.example) · [Project skill](.agents/skills/fpga-flow/SKILL.md) · [IP skill](src/fpga_flow/knowledge_data/fpga-flow-ip/SKILL.md) · [Releases](https://github.com/ArthurPan2026/FPGAFlow/releases)
+
+## License and contributions
+
+FPGAFlow uses the [Apache-2.0 license](LICENSE). External tools and IP retain their own terms. When reporting a problem, include versions, minimal reproduction steps and expected and actual results. Remove credentials and private designs. See [notices](src/fpga_flow/knowledge_data/fpga-flow-ip/FPGAFlow-NOTICES.txt) and [project support](docs/rights.md).

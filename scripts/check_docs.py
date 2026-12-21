@@ -1,5 +1,7 @@
 """Check paired guides and native Draw.io figures using only the standard library."""
 import re
+import subprocess
+import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
@@ -7,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FIG = ROOT / 'docs/figures'
 PAGES = ["CHANGELOG.md","README.md"]
-FIGURES = ["flow-overview","workspace-dag","simulation","platform"]
+FIGURES = ["flow-overview","workspace-dag","simulation","platform","agent-workflow"]
 
 
 def require(ok, message):
@@ -68,6 +70,7 @@ def links(path, other):
 
 
 def check():
+    subprocess.run([sys.executable, str(ROOT / 'scripts/plot_led.py'), '--check'], check=True)
     pages = {ROOT / name for name in PAGES} | set((ROOT / 'docs').glob('*.md'))
     pages = {p.with_name(p.name.replace('.zh-CN.md', '.md')) for p in pages}
     targets = set()
@@ -89,8 +92,9 @@ def check():
         for source in (en, zh):
             require({source, source.with_suffix('.svg')} <= targets, f'{source}: missing links')
     for page in (ROOT / 'README.md', ROOT / 'README.zh-CN.md'):
-        require('](docs/figures/' + FIGURES[0] + ('.zh-CN' if '.zh-CN' in page.name else '') +
-                '.svg)' in read(page), f'{page}: missing overview')
+        for name in ("platform", "agent-workflow"):
+            suffix = ".zh-CN" if ".zh-CN" in page.name else ""
+            require(f'](docs/figures/{name}{suffix}.svg)' in read(page), f'{page}: missing {name}')
     print(f'Checked {len(pages)} document pairs and {len(names)} figure pairs')
 
 

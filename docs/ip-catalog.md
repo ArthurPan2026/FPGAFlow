@@ -29,6 +29,20 @@ Commit `fpga-flow.lock` and ignore `.fpga-flow-ip/`. Prime the cache online or f
 
 ## Parameters and connections
 
+For video IP alone, run the following commands in an empty directory. Version 2.1.0 refers to EmbeddedVideoIP. The first install needs network access or available local packages.
+
+```sh
+fpga-flow ip add EmbeddedVideoIP@2.1.0 --set EmbeddedVideoIP.DIRECTION=0
+fpga-flow ip validate
+fpga-flow ip sync --offline
+fpga-flow ip generate
+```
+
+| Instance direction | Video | PCM | Reference clock |
+| --- | --- | --- | --- |
+| TX · `DIRECTION=0` | Input `s_axis_video` | Input `s_axis_audio_pcm` | 50 MHz |
+| RX · `DIRECTION=1` | Output `m_axis_video` | Output `m_axis_audio_pcm` | 200 MHz |
+
 Choose the audio reference clock explicitly. The catalog defaults to `CLOCK_SOURCE=0` for an external 12.288 MHz reference. The Zybo Z7-20 example supplies 100 MHz to two PLLs. For that design append `--set EmbeddedAudioIP.CLOCK_SOURCE=1` to the add command or set `CLOCK_SOURCE = 1` in the audio parameters of the dependency manifest. Check the effective settings in the lock and the generated Tcl before wiring the design.
 
 Override settings with `--set EmbeddedAudioIP.RATE=48000`. For video TX (DIRECTION=0), SUPPORTED_VICS defaults to 511 and must include bit 0. Match the monitor rate. For RX add `--set EmbeddedVideoIP.DIRECTION=1` to the install command. The incoming rate is measured. RX and monitor are independent sources and remain separate. Source `.fpga-flow-ip/integrate.tcl` in an empty block design and read the adjacent `drivers.json`. The joint TX template connects PCM and its clock. Supply board pins, reset, addresses and video externally. Run `examples/ip-catalog/check.tcl` in batch with the generated script and a fresh output directory.

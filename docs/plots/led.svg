@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="286" viewBox="0 0 1200 286" role="img" aria-labelledby="title">
+<title id="title">LED · XC7Z020 · 100 MHz · Vivado 2025.2.1 · OOC</title>
+<rect width="1200" height="286" fill="#f4f7fa"/>
+<g font-family="Arial, sans-serif" font-size="22" fill="#16324f">
+<text x="26" y="105" font-weight="bold">Original</text>
+<text x="168" y="43" font-weight="bold">LUT</text>
+<text x="393" y="43" fill="#506480" font-size="18" text-anchor="end">0 – 300</text>
+<rect x="168" y="85" width="225" height="24" fill="#dce5ef"/>
+<rect x="168" y="85" width="198.00" height="24" fill="#567899"/>
+<text x="408" y="105" font-weight="normal">264</text>
+<text x="513" y="43" font-weight="bold">WNS (ns)</text>
+<text x="738" y="43" fill="#506480" font-size="18" text-anchor="end">0 – 5</text>
+<rect x="513" y="85" width="225" height="24" fill="#dce5ef"/>
+<rect x="513" y="85" width="124.51" height="24" fill="#567899"/>
+<text x="753" y="105" font-weight="normal">2.767</text>
+<text x="858" y="43" font-weight="bold">WHS (ns)</text>
+<text x="1083" y="43" fill="#506480" font-size="18" text-anchor="end">0 – 0.2</text>
+<rect x="858" y="85" width="225" height="24" fill="#dce5ef"/>
+<rect x="858" y="85" width="144.00" height="24" fill="#567899"/>
+<text x="1098" y="105" font-weight="normal">0.128</text>
+<text x="26" y="170" font-weight="bold">Compact</text>
+<rect x="168" y="150" width="225" height="24" fill="#dce5ef"/>
+<rect x="168" y="150" width="189.75" height="24" fill="#567899"/>
+<text x="408" y="170" font-weight="normal">253</text>
+<rect x="513" y="150" width="225" height="24" fill="#dce5ef"/>
+<rect x="513" y="150" width="144.99" height="24" fill="#567899"/>
+<text x="753" y="170" font-weight="normal">3.222</text>
+<rect x="858" y="150" width="225" height="24" fill="#dce5ef"/>
+<rect x="858" y="150" width="180.00" height="24" fill="#087f77"/>
+<text x="1098" y="170" font-weight="bold">0.160</text>
+<text x="26" y="235" font-weight="bold">Factored</text>
+<rect x="168" y="215" width="225" height="24" fill="#dce5ef"/>
+<rect x="168" y="215" width="167.25" height="24" fill="#087f77"/>
+<text x="408" y="235" font-weight="bold">223</text>
+<rect x="513" y="215" width="225" height="24" fill="#dce5ef"/>
+<rect x="513" y="215" width="179.46" height="24" fill="#087f77"/>
+<text x="753" y="235" font-weight="bold">3.988</text>
+<rect x="858" y="215" width="225" height="24" fill="#dce5ef"/>
+<rect x="858" y="215" width="163.12" height="24" fill="#567899"/>
+<text x="1098" y="235" font-weight="normal">0.145</text>
+</g></svg>

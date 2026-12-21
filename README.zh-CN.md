@@ -1,33 +1,60 @@
 # FPGAFlow
 
-[English](README.md) · **简体中文**　|　[快速开始](#快速开始) · [架构导读](docs/walkthrough.zh-CN.md) · [智能体工作流](docs/agent-workflow.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md)
+**FPGA Engineering for AI Agents**　·　`V2.0.0`　·　`Python ≥ 3.15`　·　[Apache-2.0](LICENSE)
 
-**FPGAFlow 是面向 AI 智能体的 FPGA 工程设计、验证、优化与交付平台。** 工程师在 `fpga-project.toml` 中声明源码、工具、阶段依赖和验收条件。智能体据此规划任务，在给定的计算预算内调用 Vivado、Vitis 和开源验证工具，保留现有的 Tcl、Python 和测试脚本。
+[![CI](https://github.com/ArthurPan2026/FPGAFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/ArthurPan2026/FPGAFlow/actions/workflows/ci.yml)
+[![Documentation](https://github.com/ArthurPan2026/FPGAFlow/actions/workflows/documentation.yml/badge.svg)](https://github.com/ArthurPan2026/FPGAFlow/actions/workflows/documentation.yml)
 
-一次 RTL 修改后，先用 `fpga-flow brief --json` 查看近期结果，再用 `fpga-flow plan --json` 核对哪些阶段需要重跑、哪些产物可以复用。两个命令都在已有清单的工程根目录运行。初次体验可直接跳到[离线示例](#快速开始)。
+[English](README.md) · **简体中文**　|　[快速开始](#快速开始) · [用户手册](docs/index.zh-CN.md) · [设计原理](docs/principles.zh-CN.md) · [工程案例](docs/cases.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md)
 
+**FPGAFlow 是一个面向 AI 智能体的 FPGA 工程设计、验证、优化与交付平台。它通过统一的工程数据、可复现的实验管理、自动化工具协同和可审计的验证证据，帮助 AI 在有限计算资源下完成复杂 FPGA 系统的开发与优化。**
 
-| 工程任务 | FPGAFlow 提供的能力 | 可核对的结果 |
+![工程师和智能体共享工程清单、执行引擎与验证记录](docs/figures/platform.zh-CN.svg)
+
+[可编辑平台图](docs/figures/platform.zh-CN.drawio) · [系统架构](docs/architecture.zh-CN.md) · [从一次请求读懂源码](docs/walkthrough.zh-CN.md)
+
+## 为什么需要 FPGAFlow
+
+改动一段 RTL 后，应该先跑哪组测试？昨天的实现报告还能用吗？如果只剩一次布局布线的预算，哪个方案最值得测？
+
+这些问题贯穿 FPGA 工程开发。仿真、综合、实现、软件构建和板测往往由不同的工具完成。一次运行结束后，工程师还需要知道工具读了哪些源码、采用了哪套约束，以及结论适用于哪个目标板和工作模式。
+
+FPGAFlow 把这些信息串联起来。工程师在 `fpga-project.toml` 中声明输入、依赖、工具动作和验收条件，保留已有的 Tcl、Python 和测试脚本。外部智能体通过命令行接口（CLI）或模型上下文协议（MCP）查询工程、提出方案并申请执行。每轮实验留下的记录可供下一轮规划和人工复核。
+
+| 核心能力 | 工程中的用法 | 可以检查的结果 |
 | --- | --- | --- |
-| [开发独立 IP](docs/ip-development.zh-CN.md) | 从模板建仓或接入已有工程，审查跨时钟域、复位、接口和缓冲区假设 | 设计契约、需求与测试映射、验收缺口 |
-| [迭代 RTL 和软件](docs/agent-workflow.zh-CN.md) | 按改动选择测试，核对输入指纹，协调仿真、综合、实现和软件构建 | 执行计划、复用依据、日志与报告 |
-| [规划仿真](docs/simulation.zh-CN.md) | 按套件、激励和信号有效条件对照多个仿真器 | 首个差异、运行编号与重放记录 |
-| [评估 RTL 优化](docs/optimization.zh-CN.md) | 在实现次数上限内比较同等条件下的候选方案 | 资源与时序指标、未完成的检查、可复核的补丁 |
-| [集成已发布 IP](docs/ip-catalog.zh-CN.md) | 配对硬件包与驱动包，锁定版本和参数，生成 Vivado 集成脚本 | `fpga-flow.lock`、`integrate.tcl`、`drivers.json` |
-| [部署与板测](docs/uart-validation.zh-CN.md) | 协调共享设备，按工程配置执行 XSDB/JTAG 部署与串口断言 | 目标板、命令响应、指标与判定结果 |
-| [交付与复核](docs/verification.zh-CN.md) | 审查发布计划，按交付清单打包，核对证据和摘要 | 本地交付包、`delivery.json`、`SHA256SUMS` |
+| [统一工程数据](docs/architecture.zh-CN.md) | 从已有工程盘点源码、IP 和约束 | 输入清单、未解析的引用、工程边界 |
+| [智能体协作](docs/agent-workflow.zh-CN.md) | 按改动规划测试，中断后交接任务 | 计划编号、阻塞原因、检查点 |
+| [工具协同](docs/simulation.zh-CN.md) | 用同一组激励比较多个仿真器 | 有效周期、首个差异、运行日志 |
+| [实验管理](docs/principles.zh-CN.md) | 区分可复用结果和必须重跑的阶段 | 输入指纹、工具版本、产物摘要 |
+| [有限预算下的优化](docs/optimization.zh-CN.md) | 先做低成本检查，再为合格候选分配实现次数 | 资源与时序对照、未完成的检查 |
+| [验收与交付](docs/verification.zh-CN.md) | 核对需求、原始报告与交付文件 | 验收缺口、候选补丁、交付收据 |
 
-## 平台架构
+## 智能体如何完成一次优化
 
-![平台架构](docs/figures/platform.zh-CN.svg)
+> 保持 LED 控制器的接口和功能，减少查找表（LUT）用量。时序裕量不能低于基线，最多执行三次模块独立实现。
 
-[可编辑源图](docs/figures/platform.zh-CN.drawio) · [从一次请求读懂源码](docs/walkthrough.zh-CN.md)
+![智能体规划任务、复用结果、检查预算并根据证据决定是否继续](docs/figures/agent-workflow.zh-CN.svg)
+
+[可编辑工作流图](docs/figures/agent-workflow.zh-CN.drawio) · [计划、授权与恢复](docs/agent-workflow.zh-CN.md)
+
+以一次已归档的 LED 实验为例。原版和两个候选共用一份基线，已知错误的对照设计在进入物理实现前被淘汰。三次预算分别用于 Original、Compact 和双文件 Factored。三组都使用 Vivado 2025.2.1、XC7Z020-CLG400-1 和 100 MHz 时钟，按模块独立实现（OOC）比较布线后结果。
+
+| 设计 | LUT | 触发器 | 最差建立裕量 WNS（ns） | 最差保持裕量 WHS（ns） |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 264 | 160 | 2.767 | 0.128 |
+| Compact | 253 | 160 | 3.222 | **0.160** |
+| Factored | **223** | 160 | **3.988** | 0.145 |
+
+Factored 比原版少用 **41 个 LUT（15.5%）**，触发器数量不变。Compact 的保持裕量最大。两者都满足这次实验的硬性限制，按事先声明的 LUT 优先规则，历史决策选择了 Factored。
+
+该结论限于这组 OOC 实验。交付包保留候选补丁和决策依据，生产 RTL 仍由工程维护者决定是否替换。整机时序和实板行为需要另外验证。[查看实验条件和复核方法](docs/cases.zh-CN.md)
 
 ## 快速开始
 
-### 从源码安装
+### 1. 无需开发板的离线示例
 
-以下步骤使用 Linux 和 Python 3.15 或更高版本。安装完成后，示例只检查内存读写和实验预算，无需 Vivado、开发板或现成工程。使用[已发布版本](https://github.com/ArthurPan2026/FPGAFlow/releases)时，请对照相应标签下的文档。
+在 Linux 上使用 Python 3.15 或更高版本。克隆仓库和安装依赖后，示例无需网络、Vivado 或现成工程。
 
 ```sh
 git clone https://github.com/ArthurPan2026/FPGAFlow.git
@@ -39,72 +66,61 @@ fpga-flow --version
 python examples/offline_review.py
 ```
 
-示例应返回三个判断。出现 `blocked` 表示预算检查按预期生效。
-
-| 输出字段 | 预期结果 | 原因 |
-| --- | --- | --- |
-| `unknown` | `incomplete` | 同地址读写后，下一拍使用的数据仍为未知值 |
-| `forwarded` | `passed` | 下一拍读到了刚写入的值，符合写入转发约定 |
-| `budget` | `blocked` | 共用基线和两个候选需要 3 次实现，预算只有 2 次 |
-
-`signoff=false` 表示示例未对硬件作出签核结论。详见[示例源码](examples/offline_review.py)。
-
-### 可选示例 · 集成 EmbeddedVideoIP
-
-下文的 2.1.0 是 IP 版本，FPGAFlow 的版本仍为 2.0.0。
-
-在空目录中安装 [EmbeddedVideoIP 2.1.0](https://github.com/ArthurPan2026/EmbeddedVideoIP/releases/tag/v2.1.0) 的 HDMI 发送端。首次下载需要网络。下列步骤会校验发布包、从缓存离线同步并生成集成文件，无需启动 Vivado。
-
-```sh
-cd ..
-mkdir VideoDemo && cd VideoDemo
-fpga-flow ip info EmbeddedVideoIP
-fpga-flow ip add EmbeddedVideoIP@2.1.0 --set EmbeddedVideoIP.DIRECTION=0
-fpga-flow ip validate
-fpga-flow ip sync --offline
-fpga-flow ip generate
+```json
+{"version":"2.0.0","unknown":"incomplete","forwarded":"passed","budget":"blocked","required":3,"signoff":false}
 ```
 
-`ip validate` 成功时返回 `passed`。将 `fpga-flow.lock` 纳入应用工程的 Git，忽略 `.fpga-flow-ip/`。在 Vivado 空白 Block Design 中执行 `.fpga-flow-ip/integrate.tcl`。同目录的 `drivers.json` 列出驱动源文件、头文件路径及接口信息。
+[示例程序](examples/offline_review.py)先检查一次同地址读写。下一拍读到未知值时，证据不足，返回 `incomplete`。读到刚写入的值时，写入转发检查通过。最后把上例的预算收紧至两次，三项实现无法全部安排，预期结果为 `blocked`。程序没有执行硬件签核。
 
-| 单实例配置 | 视频接口 | PCM 接口 | 参考时钟 |
-| --- | --- | --- | --- |
-| TX · `DIRECTION=0` | 输入 `s_axis_video` | 输入 `s_axis_audio_pcm` | 50 MHz |
-| RX · `DIRECTION=1` | 输出 `m_axis_video` | 输出 `m_axis_audio_pcm` | 200 MHz |
+### 2. 接入已有工程
 
-要接收视频，在另一空目录中将安装参数改为 `EmbeddedVideoIP.DIRECTION=1`。两种方向互斥。应用工程负责时钟、复位、地址和板级连线。与 EmbeddedAudioIP 联用时，TX 可接收匹配采样率的 PCM 监视输出。RX 与监视端都是信号源，应分别引出。详见[集成指南](docs/ip-catalog.zh-CN.md)。
-
-## 从设计审查到交付
-
-![FPGAFlow 从项目清单到执行记录的流程](docs/figures/flow-overview.zh-CN.svg)
-
-**已有工程**　先用 `fpga-flow inspect /path/to/project --make-manifest` 只读盘点源码和工程文件，审查返回的清单草案。在已有 `fpga-project.toml` 的根目录运行 `fpga-flow doctor` 和 `fpga-flow plan`，确认工具路径、阶段顺序与缓存决策。跨仓库依赖见[工作区指南](docs/workspaces.zh-CN.md)。
-
-**新建 IP**　用 `fpga-flow ip init MyBridge --template axis-async-bridge` 预览独立 Git 工程，加 `--apply` 后创建。每个 IP 与 FPGAFlow 分仓管理。内置目录仅记录维护者明确收录的适配元数据，用户自研 IP 不收录。经验证的通用方法可回填知识库，工程特有的数据留在原仓库。
-
-**验收与交付**　在声明了设计契约的 IP 工程中，先检查设计假设和测试覆盖，再决定是否运行耗时的验证。
+没有清单时，先运行 `fpga-flow inspect /path/to/project --make-manifest` 并审阅清单草案。已有 `fpga-project.toml` 时，进入工程根目录执行以下命令。
 
 ```sh
-fpga-flow ip review cdc
-fpga-flow knowledge recommend
-fpga-flow ip acceptance plan
-fpga-flow ip delivery plan
+fpga-flow brief --json
+fpga-flow doctor --json
+fpga-flow plan --json
 ```
 
-契约审查检查声明。实现质量须对照网表、约束、布线后报告及所需板测。完成验证后，用 `ip acceptance audit` 核对结果是否对应当前输入。按 `release-plan` 审查的计划执行 `release-run`。默认采用 `ip-standard`，可用 `[delivery]` 定制。接收方可用 `ip delivery verify DIR` 核验交付目录。详见[双语产品手册与交付规范](docs/ip-development.zh-CN.md)。
+先读近期结果，再检查工具环境、执行顺序和复用条件。确认目标、输入和预算后再安排构建。详见[首次接入与日常操作](docs/index.zh-CN.md)。
 
-## 连接智能体与构建主机
+### 3. 连接 AI 智能体
 
-在 FPGAFlow 源码目录用 `python -m pip install '.[mcp]'` 安装 MCP 扩展。下列命令通过标准输入输出服务指定项目，客户端也可以通过 SSH 在 Linux 构建主机上启动它。
+在 FPGAFlow 源码目录安装 MCP 扩展。第二条命令是客户端启动标准输入输出服务时使用的命令，需替换成工程清单的实际路径。
 
 ```sh
+python -m pip install '.[mcp]'
 fpga-flow --project /path/to/project/fpga-project.toml mcp
 ```
 
-智能体可读取阶段状态、生成计划、记录检查点并交接任务。严格模式支持绑定计划的一次性审批。按需安装 `uart` 扩展以访问串口，或安装 `docs` 扩展及[排版依赖](docs/ip-development.zh-CN.md)生成 PDF。
+首次连接可请智能体执行以下任务。
 
-[系统架构](docs/architecture.zh-CN.md) · [主机配置示例](docs/fpga-flow.local.toml.example) · [工程工作流技能](.agents/skills/fpga-flow/SKILL.md) · [IP 开发技能](src/fpga_flow/knowledge_data/fpga-flow-ip/SKILL.md) · [测试与贡献](docs/verification.zh-CN.md)
+> 调用 `project_brief` 和 `project_status`。列出最近一次成功运行、缺失的验证证据和下一步建议。先报告，不启动构建或访问板卡。
 
-## 许可与项目支持
+## 工程案例
 
-FPGAFlow 是独立开源项目，采用 [Apache-2.0](LICENSE) 许可证，欢迎用于科研、教学与商业开发。各 IP 的许可由所属项目说明。参阅[第三方声明](src/fpga_flow/knowledge_data/fpga-flow-ip/FPGAFlow-NOTICES.txt)与[支持说明](docs/rights.zh-CN.md)。
+| 工程 | 如何判断结果可信 | 详解 |
+| --- | --- | --- |
+| LED 控制器 | 在相同约束下权衡面积、建立裕量和保持裕量 | [优化决策](docs/cases.zh-CN.md#案例一) |
+| 音频流接口 | 两个采样值不同，为什么功能比较仍然通过？ | [有效周期](docs/cases.zh-CN.md#案例二) |
+| 视频 IP | 帧级比较与像素级回放分别覆盖什么？ | [采样范围](docs/cases.zh-CN.md#案例三) |
+| Zynq 视频系统 | 建立和保持均通过，为什么 1080p60 仍未通过验收？ | [脉宽检查](docs/cases.zh-CN.md#案例四) |
+
+## 工具与运行环境
+
+核心工具使用 Python。按任务单独安装外部工具。仿真可使用 Icarus Verilog、Verilator、GHDL 和 Vivado XSim，形式验证涉及 Yosys、SBY 和 EQY，AMD 硬件和软件流程涉及 Vivado、Vitis、Bootgen 与 XSDB。可用后端取决于 HDL、测试平台与工程配置。
+
+跨工程导入、部署与烧写需要独立审查目标和权限。请只在可信环境下运行工程脚本。预算控制用于限制已纳入管理的任务，无法约束用户在平台外直接启动的工具。
+
+## 文档与验证
+
+[CLI 与 MCP 接口速查](docs/reference.zh-CN.md)按任务列出命令、智能体工具与操作影响。
+
+- **使用平台**　[用户手册](docs/index.zh-CN.md) · [智能体工作流](docs/agent-workflow.zh-CN.md) · [仿真与重放](docs/simulation.zh-CN.md) · [设计优化](docs/optimization.zh-CN.md)
+- **接入系统**　[独立 IP 开发](docs/ip-development.zh-CN.md) · [IP 集成](docs/ip-catalog.zh-CN.md) · [工作区](docs/workspaces.zh-CN.md) · [串口验收](docs/uart-validation.zh-CN.md)
+- **理解与复核**　[系统架构](docs/architecture.zh-CN.md) · [设计原理](docs/principles.zh-CN.md) · [源码导读](docs/walkthrough.zh-CN.md) · [版本验证记录](docs/validation.zh-CN.md) · [自行运行检查](docs/verification.zh-CN.md)
+- **配置与扩展**　[主机配置](docs/fpga-flow.local.toml.example) · [工程技能](.agents/skills/fpga-flow/SKILL.md) · [IP 技能](src/fpga_flow/knowledge_data/fpga-flow-ip/SKILL.md) · [发行版本](https://github.com/ArthurPan2026/FPGAFlow/releases)
+
+## 许可与贡献
+
+FPGAFlow 采用 [Apache-2.0](LICENSE) 许可。外部工具和各 IP 遵循各自的许可。提交问题时请附版本、最小复现步骤、预期与实际结果，并移除凭据及私有设计。参阅[第三方声明](src/fpga_flow/knowledge_data/fpga-flow-ip/FPGAFlow-NOTICES.txt)与[项目支持](docs/rights.zh-CN.md)。

@@ -1,0 +1,25 @@
+<mxfile host="app.diagrams.net" type="device">
+<diagram name="FPGAFlow" id="agent">
+<mxGraphModel grid="1" gridSize="10" page="1" pageWidth="1200" pageHeight="670" background="#ffffff">
+<root>
+<mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="bg" value="" style="fillColor=#f4f7fa;strokeColor=none;html=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="1200" height="670" as="geometry"/></mxCell>
+<mxCell id="goal" value="智能体明确目标&#xa;限定范围与预算" style="rounded=1;arcSize=15;fillColor=#16324f;strokeColor=none;fontColor=#ffffff;fontSize=21;fontStyle=1;html=0;" vertex="1" parent="1"><mxGeometry x="40" y="40" width="300" height="100" as="geometry"/></mxCell>
+<mxCell id="plan" value="核对输入并制定计划&#xa;检查已有结果能否复用" style="rounded=1;arcSize=15;fillColor=#dfedfb;strokeColor=#759bc1;fontColor=#16324f;fontSize=21;html=0;" vertex="1" parent="1"><mxGeometry x="420" y="40" width="360" height="100" as="geometry"/></mxCell>
+<mxCell id="reuse" value="复用已核验的证据&#xa;跳过重复工作" style="rounded=1;arcSize=15;fillColor=#d8f4f1;strokeColor=#368d88;fontColor=#0b5354;fontSize=21;html=0;" vertex="1" parent="1"><mxGeometry x="860" y="40" width="300" height="100" as="geometry"/></mxCell>
+<mxCell id="gate" value="允许新增任务吗？&#xa;核对预算与授权" style="rhombus;fillColor=#fff1cf;strokeColor=#be8b2d;fontColor=#71491a;fontSize=19;html=0;" vertex="1" parent="1"><mxGeometry x="400" y="205" width="400" height="160" as="geometry"/></mxCell>
+<mxCell id="stop" value="停止并列出阻塞原因&#xa;不启动工具" style="rounded=1;arcSize=15;fillColor=#ffede6;strokeColor=#ca785d;fontColor=#873824;fontSize=21;html=0;" vertex="1" parent="1"><mxGeometry x="40" y="235" width="285" height="100" as="geometry"/></mxCell>
+<mxCell id="run" value="执行获准的检查&#xa;保存日志和实测指标" style="rounded=1;arcSize=15;fillColor=#d8f4f1;strokeColor=#368d88;fontColor=#0b5354;fontSize=21;html=0;" vertex="1" parent="1"><mxGeometry x="420" y="435" width="360" height="100" as="geometry"/></mxCell>
+<mxCell id="review" value="对照需求&#xa;复核验证证据" style="rounded=1;arcSize=15;fillColor=#16324f;strokeColor=none;fontColor=#ffffff;fontStyle=1;fontSize=21;html=0;" vertex="1" parent="1"><mxGeometry x="860" y="435" width="300" height="100" as="geometry"/></mxCell>
+<mxCell id="ready" value="提交验收" style="rounded=1;arcSize=15;fillColor=#087f8c;strokeColor=none;fontColor=#ffffff;fontSize=21;fontStyle=1;html=0;" vertex="1" parent="1"><mxGeometry x="860" y="590" width="300" height="55" as="geometry"/></mxCell>
+<mxCell id="loop" value="仍有缺口    /    调整计划，或记录停止原因" style="text;align=center;fontColor=#214e7b;fontSize=19;html=0;" vertex="1" parent="1"><mxGeometry x="195" y="575" width="615" height="40" as="geometry"/></mxCell>
+<mxCell id="a" edge="1" parent="1" source="goal" target="plan" style="strokeColor=#31587a;strokeWidth=2;endArrow=block;html=0;"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="b" edge="1" parent="1" source="plan" target="reuse" style="strokeColor=#087f8c;strokeWidth=2;endArrow=block;html=0;"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="c" edge="1" parent="1" source="plan" target="gate" value="缺少必要证据" style="strokeColor=#31587a;strokeWidth=2;endArrow=block;html=0;labelBackgroundColor=#f4f7fa;fontColor=#16324f;fontSize=18;"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="d" edge="1" parent="1" source="gate" target="stop" value="否" style="strokeColor=#bc5435;strokeWidth=2;endArrow=block;html=0;labelBackgroundColor=#f4f7fa;fontColor=#873824;fontSize=18;"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="e" edge="1" parent="1" source="gate" target="run" value="是" style="strokeColor=#087f8c;strokeWidth=2;endArrow=block;html=0;labelBackgroundColor=#f4f7fa;fontColor=#0b5354;fontSize=18;"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="f" edge="1" parent="1" source="reuse" target="review" style="strokeColor=#087f8c;strokeWidth=2;endArrow=block;html=0;"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="g" edge="1" parent="1" source="run" target="review" style="strokeColor=#087f8c;strokeWidth=2;endArrow=block;html=0;"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="h" edge="1" parent="1" source="review" target="ready" value="满足条件" style="strokeColor=#087f8c;strokeWidth=2;endArrow=block;html=0;labelBackgroundColor=#f4f7fa;fontColor=#0b5354;fontSize=18;"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="i" edge="1" parent="1" source="review" target="goal" style="edgeStyle=none;exitX=0.12;exitY=1;entryX=0;entryY=0.5;strokeColor=#31587a;strokeWidth=2;dashed=1;endArrow=block;html=0;"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="896" y="560"/><mxPoint x="20" y="560"/><mxPoint x="20" y="90"/></Array></mxGeometry></mxCell>
+</root></mxGraphModel></diagram></mxfile>

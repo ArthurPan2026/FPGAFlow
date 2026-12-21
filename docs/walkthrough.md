@@ -17,7 +17,7 @@ The [example](../examples/offline_review.py) issues a simultaneous read and writ
 
 ![Architecture](figures/platform.svg)
 
-Each row identifies a responsibility. Review, execution and acceptance can happen separately. The [CLI](../src/fpga_flow/cli.py) and [MCP](../src/fpga_flow/mcp_server.py) use the same engine. Agents propose goals and alternatives. Projects declare tool actions and required checks. Executors check identity, authorization and budgets.
+Engineers and agents use the same engine through the [CLI](../src/fpga_flow/cli.py) and [MCP](../src/fpga_flow/mcp_server.py). Read the four project activities across the diagram. The execution layer checks identity, authorization and budgets against project rules. Tools, recorded evidence and devices each have their own requirements. See the [design principles](principles.md).
 
 | Step | Question | Source and exercise |
 |---|---|---|
