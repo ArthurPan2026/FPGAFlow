@@ -4,9 +4,13 @@
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 import hashlib
 import json
 import os
+import stat
+import time
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -15,7 +19,171 @@ class FingerprintError(ValueError):
     """输入/输出路径或指纹内容不安全时抛出。"""
 
 
+_snapshot = ContextVar("fpga_flow_read_snapshot", default=None)
+
+
+def _trusted_devices():
+    # Filesystems with remote attribute caches, emulated identities or unknown
+    # timestamp semantics must rehash. Never assume all POSIX mounts are local.
+    try:
+        records = Path("/proc/self/mountinfo").read_text().splitlines()
+        result = set()
+        for record in records:
+            info, mount = record.split(" - ", 1)
+            if mount.split()[0] in {"ext4", "xfs", "btrfs", "tmpfs", "zfs"}:
+                major, minor = map(int, info.split()[2].split(":"))
+                result.add(os.makedev(major, minor))
+        return result
+    except (OSError, ValueError, IndexError, AttributeError):
+        return set()
+
+
+def _signature(info):
+    if not stat.S_ISREG(info.st_mode):
+        raise FingerprintError("Expected a regular, non-symlink snapshot input")
+    return (info.st_dev, info.st_ino, info.st_nlink, info.st_size,
+            info.st_mtime_ns, None if os.name == "nt" else info.st_ctime_ns)
+
+
+class _Changes:
+    """Detect writes hidden by a coarse stat clock, including a restored mtime.
+
+    Linux local files can use a per-request nonblocking inotify descriptor.
+    Missing API, unsupported platform, watch exhaustion or an untrusted device
+    disables digest reuse for the affected inputs. Any queued event, including
+    queue overflow, invalidates the entire snapshot.
+    """
+    def __init__(self):
+        self.fd = -1
+        if not hasattr(os, "O_CLOEXEC"):
+            return
+        try:
+            import ctypes
+            libc = ctypes.CDLL(None)
+            self.add = libc.inotify_add_watch
+            self.add.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32)
+            self.fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+        except (AttributeError, ImportError, OSError):
+            pass
+
+    def watch(self, path):
+        # IN_MODIFY | IN_ATTRIB | IN_CLOSE_WRITE | IN_DELETE_SELF | IN_MOVE_SELF | IN_DONT_FOLLOW
+        mask = 0x02 | 0x04 | 0x08 | 0x400 | 0x800 | 0x02000000
+        return self.fd >= 0 and self.add(self.fd, os.fsencode(path), mask) >= 0
+
+    def check(self):
+        if self.fd >= 0:
+            try:
+                if os.read(self.fd,4096):
+                    raise FingerprintError("Snapshot invalidated by a filesystem change")
+            except BlockingIOError:
+                pass
+
+    def close(self):
+        if self.fd >= 0:
+            os.close(self.fd)
+            self.fd = -1
+
+
+class _Snapshot:
+    """Private to one read operation. A stale observation invalidates the whole result."""
+    def __init__(self, enabled):
+        self.start = time.monotonic()
+        self.devices = _trusted_devices()
+        self.changes = _Changes()
+        self.enabled = enabled
+        self.files = {}
+        self.calls = self.hits = self.reads = self.logical = self.size = 0
+        self.hash_time = self.review_time = 0.0
+        self.finished = None
+        self.unique_paths = 0
+
+    def _unchanged(self, path, expected):
+        if _signature(path.lstat()) != expected:
+            raise FingerprintError(f"Snapshot input changed: {path}")
+
+    def _read(self, path, sig, chunk_size):
+        start = time.monotonic()
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            if _signature(os.fstat(stream.fileno())) != sig:
+                raise FingerprintError(f"Snapshot input replaced: {path}")
+            for chunk in iter(lambda: stream.read(chunk_size), b""):
+                digest.update(chunk)
+            if _signature(os.fstat(stream.fileno())) != sig:
+                raise FingerprintError(f"Snapshot input changed during read: {path}")
+        self._unchanged(path, sig)
+        self.reads += 1
+        self.size += sig[3]
+        self.hash_time += time.monotonic() - start
+        return digest.hexdigest()
+
+    def digest(self, path, chunk_size):
+        path = path.absolute()
+        sig = _signature(path.lstat())
+        self.calls += 1
+        self.logical += sig[3]
+        prior = self.files.get(path)
+        # Windows CRT fstat and path stat disagree on ctime. Always rehash there.
+        trusted = prior[2] if prior else (os.name != "nt" and sig[0] in self.devices and sig[1] != 0 and
+                                             sig[2] == 1 and self.changes.watch(path))
+        if prior:
+            if prior[0] != sig:
+                raise FingerprintError(f"Snapshot input changed: {path}")
+            if trusted and self.enabled:
+                self.changes.check()
+                self.hits += 1
+                return prior[1]
+        value = self._read(path, sig, chunk_size)
+        if prior and prior[1] != value:
+            raise FingerprintError(f"Snapshot contents changed: {path}")
+        self.files[path] = (sig, value, trusted)
+        return value
+
+    def finish(self):
+        start = time.monotonic()
+        for path, (sig, value, trusted) in self.files.items():
+            self._unchanged(path, sig)
+            if not trusted and value != self._read(path, sig, 1024*1024):
+                raise FingerprintError(f"Snapshot contents changed: {path}")
+        self.changes.check()
+        self.unique_paths = len(self.files)
+        self.finished = time.monotonic()
+        self.review_time = self.finished - start
+
+    def stats(self):
+        return {"calls":self.calls, "hits":self.hits, "unique_paths":self.unique_paths or len(self.files),
+                "hash_reads":self.reads, "hash_bytes":self.size, "logical_bytes":self.logical,
+                "hash_seconds":round(self.hash_time, 6), "validation_seconds":round(self.review_time, 6),
+                "wall_seconds":round((self.finished or time.monotonic())-self.start, 6)}
+
+
+@contextmanager
+def request_snapshot(*, enabled=True):
+    """Opt-in read-only scope. Re-enter for a fresh, independent validation boundary."""
+    view = _Snapshot(enabled)
+    token = _snapshot.set(view)
+    try:
+        yield view
+        try:
+            view.finish()
+        except OSError as exc:
+            raise FingerprintError("Snapshot inputs disappeared") from exc
+    finally:
+        _snapshot.reset(token)
+        view.changes.close()
+        view.files.clear()
+
+
 def sha256_file(path: Path, *, chunk_size: int = 1024 * 1024) -> str:
+    if type(chunk_size) is not int or chunk_size <= 0:
+        raise FingerprintError("Expected a positive hash chunk size")
+    view = _snapshot.get()
+    if view is not None:
+        try:
+            return view.digest(path, chunk_size)
+        except OSError as exc:
+            raise FingerprintError(f"Snapshot input unavailable: {path}") from exc
     if path.is_symlink():
         raise FingerprintError(f"拒绝对符号链接计算哈希：{path}")
     if not path.is_file():
@@ -95,6 +263,11 @@ def _safe_relative(root: Path, value: str | Path, *, must_exist: bool = False) -
     candidate = base / relative
     try:
         resolved = candidate.resolve(strict=must_exist)
+        # Concurrent creation of a missing parent can leave an extended DOS
+        # prefix on Windows. Only normalize the identical, already checked path.
+        if (os.name == "nt" and len(base.drive)==2
+                and str(resolved)=="\\\\?\\"+str(candidate)):
+            resolved = candidate
     except OSError as exc:
         raise FingerprintError(f"无法解析项目路径 {value}：{exc}") from exc
     try:

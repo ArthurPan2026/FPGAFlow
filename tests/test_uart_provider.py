@@ -45,6 +45,31 @@ class FakePort:
         return data
 
 
+class TransactionPort(FakePort):
+    def __init__(self, replies, fragment=None):
+        super().__init__({"protocol info": ["BEGIN", "DATA protocol=1", "END status=OK code=0"],
+                          "protocol exit": ["BEGIN", "END status=OK code=0"], **replies})
+        self.keys = []
+        self.fragment = fragment
+
+    def write(self, value):
+        assert value.endswith(b"\r") and b"\n" not in value
+        key, command = value[:-1].decode().split(" ", 1)
+        assert key[0] == "@" and 0 < int(key[1:]) < 2**31 and key not in self.keys
+        self.commands.append(command)
+        self.keys.append(key)
+        records = self.responses[command]
+        if callable(records):
+            records = records(self.commands.count(command))
+        for record in records:
+            prefix = "" if record.startswith(("!", "@", ">")) else key + " "
+            self.buffer.extend((prefix + record + "\r\n").encode())
+        return len(value)
+
+    def read(self, size=1):
+        return super().read(min(size, self.fragment or size))
+
+
 class DelayedFakePort(FakePort):
     def __init__(self, responses, delay_seconds):
         super().__init__(responses)
@@ -110,6 +135,82 @@ class UARTProviderTests(unittest.TestCase):
             stages=MappingProxyType({"board_smoke": stage}), suites=MappingProxyType({}),
         )
         return profile, stage
+
+    def _transactions(self, folder, fake, step, timeout=0.15):
+        root = Path(folder)
+        options = dict(protocol="transaction-v1", steps=[step], timeout_seconds=timeout,
+                       require_command_echo=True)
+        profile, stage = self._profile(root, options, {"port": "COM5"})
+        return UARTCommandProvider(serial_factory=lambda **kw: fake).execute(stage, profile, root, "board_a")
+
+    def test_transactions_extract_only_current_data_and_keep_wire_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = TransactionPort({"sample": ["> stale", "@0 DATA result n=5", "BEGIN", "DATA start",
+                                                "!EVENT result n=6", "DATA result n=7", "END status=OK code=0"]},
+                                   fragment=1)
+            step = dict(send="sample", start_regex="^start", result_regex=r"^result [^\r\n]+\r?$",
+                        metrics=[dict(name="n", equals=7)], reject=["stale", "EVENT"])
+            result = self._transactions(tmp, fake, step)
+            self.assertEqual(result.exit_code, 0, result.stderr)
+            self.assertEqual(fake.commands, ["protocol info", "sample", "protocol exit"])
+            self.assertIn("result n=7", result.stdout)
+            self.assertNotIn("!EVENT", result.stdout)
+            self.assertIn(b"!EVENT result n=6\r\n", (Path(tmp) / "uart-rx.bin").read_bytes())
+            self.assertIn(b" sample\r", (Path(tmp) / "uart-tx.bin").read_bytes())
+
+    def test_transactions_fail_closed_and_do_not_replay_writes(self):
+        begin, data, end = "BEGIN", "DATA ready", "END status=OK code=0"
+        for records in ([begin, data], [data, begin, end], [begin, begin, data, end], [begin, data, end, end],
+                        [begin, data, end, data], [begin, data, "END status=ERROR code=21"],
+                        [begin, data, "END status=OK code=1"], [begin, "!EVENT ready", "@0 DATA ready", end]):
+            with self.subTest(records=records), tempfile.TemporaryDirectory() as tmp:
+                fake = TransactionPort({"write": records})
+                result = self._transactions(tmp, fake, dict(send="write", expect=["ready"]))
+                self.assertNotEqual(result.exit_code, 0)
+                self.assertEqual(fake.commands, ["protocol info", "write", "protocol exit"])
+                if end not in records and len(records) == 2:
+                    self.assertTrue(result.timed_out)
+
+    def test_bad_negotiation_and_shutdown_fail_without_console_fallback(self):
+        for name in ("protocol info", "protocol exit"):
+            with tempfile.TemporaryDirectory() as tmp:
+                fake = TransactionPort({"read": ["BEGIN", "DATA ready", "END status=OK code=0"],
+                                        name: ["BEGIN", "END status=ERROR code=1"]})
+                result = self._transactions(tmp, fake, dict(send="read", expect=["ready"]))
+                self.assertNotEqual(result.exit_code, 0)
+                self.assertEqual(fake.commands.count("read"), int(name == "protocol exit"))
+
+    def test_transactions_poll_reissues_with_new_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = TransactionPort({"read": lambda n: ["BEGIN", f"DATA count={n}", "END status=OK code=0"]})
+            result = self._transactions(tmp, fake, dict(send="read", expect=["count="], poll_until="count=2"), 1)
+            self.assertEqual(result.exit_code, 0, result.stderr)
+            self.assertEqual(fake.commands.count("read"), 2)
+
+    def test_split_echo_requires_a_fresh_poll_and_never_replays_a_single_command(self):
+        class Interrupted(FakePort):
+            def write(self, value):
+                if not self.commands:
+                    self.commands.append("read state")
+                    self.buffer.extend(b"read st[DMA] completed\r\nate\r\nready=1\r\n> ")
+                    return len(value)
+                return super().write(value)
+
+        for extra, reply, count, success in (
+            ({"poll_until": "ready=1"}, b"read state\r\nready=1\r\n> ", 2, True),
+            ({"poll_until": "ready=1"}, b"read state\r\nbad\r\n> ", 2, False),
+            ({}, b"", 1, False),
+            ({"poll_until": "ready=1", "reject": ["fault"]}, b"", 1, False),
+        ):
+            with tempfile.TemporaryDirectory() as tmp:
+                fake = Interrupted({"read state": reply})
+                step = dict(send="read state", expect=["ready="], **extra)
+                profile, stage = self._profile(Path(tmp), dict(steps=[step], require_command_echo=True,
+                                               timeout_seconds=0.45), {"port": "COM5"})
+                result = UARTCommandProvider(serial_factory=lambda **kw: fake).execute(stage, profile, Path(tmp), "board_a")
+                self.assertEqual(len(fake.commands), count)
+                self.assertEqual(result.exit_code == 0, success, result.stderr)
+                self.assertIn("[DMA] completed", result.stdout)
 
     def test_metric_boundaries_and_framing(self):
         from fpga_flow.providers.uart import UARTProviderError, _metric_rules

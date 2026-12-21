@@ -251,7 +251,9 @@ def normalize_unified_manifest(path: str | Path, outer: Mapping[str, Any]) -> tu
         ip = None
     descriptor = ProjectDescriptor(
         path=manifest_path, root=root, project_id=project_id, name=name, profile="custom",
-        output_dir=root / output_dir, board=dict(selected_board),
+        # Local overrides mutate nested transport tables after normalization.
+        # Keep the project descriptor independent of the live target profile.
+        output_dir=root / output_dir, board=deepcopy(dict(selected_board)),
         tool_versions={**tool_versions, **{key: str(val.get("expected_version"))
             for key, val in toolchains.items() if isinstance(val, dict) and val.get("expected_version")}},
         vivado_project=vivado_project, ip_components=(), ip_metadata=(),
@@ -261,7 +263,7 @@ def normalize_unified_manifest(path: str | Path, outer: Mapping[str, Any]) -> tu
         package_source_roots=package_source_roots or package_roots, tests=test_entries, test_source_roots=test_roots,
         suite_stages={str(k): str(v) for k, v in suite_stages.items()}, dependencies=dependencies,
         export_dir=None, export_artifacts=(), validation=dict(validation), adapters=adapters,
-        workflow=normalized, intake=dict(intake), iteration=dict(_table(outer.get("iteration", {}), "iteration")),
+        workflow=deepcopy(normalized), intake=dict(intake), iteration=dict(_table(outer.get("iteration", {}), "iteration")),
         release=dict(_table(outer.get("release", {}), "release")),
         delivery=dict(_table(outer.get("delivery", {}), "delivery")),
         documentation=dict(documentation),
@@ -699,7 +701,10 @@ def project_context(project: ProjectDescriptor, stage_name: str) -> dict[str, An
     if stage_name in {"hardware", "rtl_project", "deploy_jtag", "deploy_qspi", "deploy_qspi_release"}:
         common.update({
             "vivado_project": project.vivado_project,
-            "board": dict(project.board),
+            # Runtime selectors belong to the selected runner's target_profile.
+            # Preserve unknown board fields conservatively for custom designs.
+            "board": {key: value for key, value in project.board.items()
+                      if key not in {"uart", "jtag", "hw_server_url", "server_url", "qspi"}},
             "dependencies": {
                 name: {
                     "version": value["version"],

@@ -1,0 +1,13 @@
+{
+  "design": "demo-fifo-v1",
+  "seed": 7,
+  "space": {"depth": [32, 64, 128, 256], "style": ["distributed", "block"]},
+  "objectives": {"lut": "minimize", "bram": "minimize", "wns_ns": "maximize"},
+  "limits": {"wns_ns": {"min": 0}, "whs_ns": {"min": 0}, "bram": {"max": 2}},
+  "budget": 5,
+  "trials": [
+    {"design": "demo-fifo-v1", "params": {"depth": 32, "style": "distributed"}, "status": "passed",
+     "metrics": {"lut": 76, "bram": 0, "wns_ns": 0.1, "whs_ns": 0.02}},
+    {"design": "demo-fifo-v1", "params": {"depth": 64, "style": "block"}, "status": "failed"}
+  ]
+}

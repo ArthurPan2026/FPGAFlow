@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Reviewed stage capabilities",
+  "type": "object",
+  "required": [
+    "version",
+    "stages"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "shared_scripts": {"type":"object","additionalProperties":{"type":"string","pattern":"^[a-f0-9]{64}$"}},
+    "negative_suites": {"type":"array","uniqueItems":true,"items":{"type":"string"}},
+    "explicit_suites": {"type":"array","uniqueItems":true,"items":{"type":"string"}},
+    "version": {
+      "const": 1
+    },
+    "stages": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "action",
+          "contract",
+          "reserve_mib"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workers": {"type":"integer","minimum":1,"maximum":16},
+          "script_globs": {"type":"array","uniqueItems":true,"items":{"type":"string","minLength":1}},
+          "scripts": {"type":"object","additionalProperties":{"type":"string","pattern":"^[a-f0-9]{64}$"}},
+          "action": {
+            "enum": [
+              "host",
+              "formal",
+              "simulation",
+              "xsim",
+              "software",
+              "ooc"
+            ]
+          },
+          "contract": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "reserve_mib": {
+            "type": "integer",
+            "minimum": 64,
+            "maximum": 65536
+          }
+        }
+      }
+    }
+  }
+}

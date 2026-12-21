@@ -1,6 +1,8 @@
 # FPGAFlow
 
-**Automate Vivado and Vitis projects with a shared workflow for engineers and AI agents, from IP design and verification to board deployment and release.**
+**FPGA design, verification, optimization and delivery for AI agents.** Engineers and agents share project manifests, experiment records and verification evidence across Vivado, Vitis and open-source tools within a compute budget.
+
+Start with the [project brief, implementation limits and candidate review](docs/optimization.md). Run `fpga-flow brief --json` in a configured project for recent results and recommended next actions. Read-only queries do not authorize deployment.
 
 **English** · [简体中文](README.zh-CN.md)　|　[Quick start](#quick-start) · [IP development](docs/ip-development.md) · [Agent workflow](docs/agent-workflow.md) · [Releases](https://github.com/ArthurPan2026/FPGAFlow/releases)
 
@@ -14,11 +16,17 @@ Keep your Tcl, Python and test scripts. Declare their inputs, dependencies, tool
 | [Deploy and test on boards](docs/uart-validation.md) | Coordinate shared devices, deploy with XSDB over JTAG and check UART responses. | Board identity, command responses, metrics and verdicts |
 | [Deliver and verify](docs/verification.md) | Review the release plan, assemble the requested files and verify evidence and digests. | Local bundle, `delivery.json` and `SHA256SUMS` |
 
+## Architecture
+
+![Project architecture](docs/figures/platform.svg)
+
+[Editable diagram](docs/figures/platform.drawio) · [Trace a request through the source](docs/walkthrough.md)
+
 ## Quick start
 
 ### Install from source
 
-These commands use Linux and Python 3.15 or later. This branch documents [1.5.0](CHANGELOG.md). For a published build, use the documentation at its release tag.
+These commands use Linux and Python 3.15 or later. This development tree targets [2.0.0](CHANGELOG.md). See [optimization and local delivery](docs/optimization.md). For a published build, use the documentation at its release tag.
 
 ```sh
 git clone https://github.com/ArthurPan2026/FPGAFlow.git
@@ -27,6 +35,7 @@ python3.15 -m venv .venv
 . .venv/bin/activate
 python -m pip install .
 fpga-flow --version
+python examples/offline_review.py
 ```
 
 ### Example: integrate EmbeddedVideoIP into an application

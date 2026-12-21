@@ -10,6 +10,8 @@ import shutil
 import tempfile
 from typing import Any, Mapping
 
+from .atomic import write_json
+
 from .fingerprint import FingerprintError, hash_artifact
 from .workspace import logical_path
 
@@ -96,17 +98,7 @@ def _atomic_copy(source: Path, destination: Path, expected: str) -> None:
 def _atomic_json(path: Path, data: Mapping[str, Any]) -> None:
     if path.is_symlink():
         raise BundleError(f"拒绝覆盖符号链接：{path}")
-    fd, name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-    temporary = Path(name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
-            json.dump(data, stream, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False)
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    write_json(path, data)
 
 
 def refresh_bundle(profile: Any, records: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:

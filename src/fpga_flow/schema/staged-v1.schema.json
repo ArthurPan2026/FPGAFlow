@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Standalone single-clock OOC implementation campaign",
+  "type": "object",
+  "properties": {
+    "top": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "part": {
+      "type": "string",
+      "pattern": "^xc7[a-z0-9-]+$"
+    },
+    "reference": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "properties": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "constraints": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "variants": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 32,
+      "propertyNames": {
+        "pattern": "^[a-zA-Z0-9_-]{1,48}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512
+      }
+    },
+    "space": {
+      "type": "object",
+      "required": [
+        "place",
+        "route"
+      ],
+      "properties": {
+        "place": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "Default",
+              "Explore"
+            ]
+          }
+        },
+        "route": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "Default",
+              "Explore"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "objectives": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "wns_ns",
+          "whs_ns",
+          "wpws_ns",
+          "tns_ns",
+          "ths_ns",
+          "tpws_ns",
+          "lut",
+          "ff",
+          "bram",
+          "dsp",
+          "seconds"
+        ]
+      },
+      "additionalProperties": {
+        "enum": [
+          "minimize",
+          "maximize"
+        ]
+      }
+    },
+    "limits": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "wns_ns",
+          "whs_ns",
+          "wpws_ns",
+          "tns_ns",
+          "ths_ns",
+          "tpws_ns",
+          "lut",
+          "ff",
+          "bram",
+          "dsp",
+          "seconds"
+        ]
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "minProperties": 1
+      }
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "budget": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "top",
+    "part",
+    "reference",
+    "properties",
+    "constraints",
+    "variants",
+    "space",
+    "objectives",
+    "limits",
+    "seed",
+    "budget"
+  ]
+}

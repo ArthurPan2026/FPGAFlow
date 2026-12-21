@@ -399,6 +399,12 @@ class ConfigTests(unittest.TestCase):
             {"command": ["status"], "expect": "frame=", "timeout_seconds": 3},
             {"command": ["rom status"], "expect": "rom loaded=1"},
         ])
+        transaction = source.replace('[[stages.board_smoke.options.steps]]',
+                                     '[stages.board_smoke.options]\nprotocol = "transaction-v1"\n'
+                                     '[[stages.board_smoke.options.steps]]', 1)
+        self.assertEqual(self._load_text(transaction).stages["board_smoke"].options["protocol"], "transaction-v1")
+        with self.assertRaisesRegex(ProfileError, "protocol"):
+            self._load_text(transaction.replace("transaction-v1", "transaction-bad"))
 
     def test_version_command_is_separate_argv_from_tool_execution(self) -> None:
         source = NON_HLS_PROFILE.replace(

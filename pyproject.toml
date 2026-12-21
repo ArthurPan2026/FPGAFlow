@@ -4,13 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fpga-flow"
-version = "1.5.0"
+version = "2.0.0"
 description = "面向项目解耦的 AMD FPGA 构建、验证与板级部署编排工具"
 requires-python = ">=3.15"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 
 [project.optional-dependencies]
+simulation = ["jsonschema>=4.18,<5"]
+optimization = ["optuna>=4,<6"]
 uart = ["pyserial>=3.5"]
 docs = ["markdown-it-py>=4,<5", "weasyprint>=69,<70", "Pillow>=11"]
 mcp = ["mcp>=2.3,<3"]
@@ -18,12 +20,17 @@ mcp = ["mcp>=2.3,<3"]
 [project.scripts]
 fpga-flow = "fpga_flow.cli:main"
 
+[tool.setuptools]
+include-package-data = false
+
 [tool.setuptools.packages.find]
 where = ["src"]
+namespaces = false
 exclude = ["fpga_flow.catalog", "fpga_flow.catalog.*"]
 
 [tool.setuptools.package-data]
 fpga_flow = [
+    "physical.tcl", "Physical.java", "study.tcl", "timing_only.tcl", "staged.tcl", "staged_session.tcl",
     "schema/*.json", "profiles/*.toml", "ip_templates/*.in",
     "catalog/EmbeddedAudioIP-0.2.0.toml",
     "catalog/EmbeddedAudioIP.toml",

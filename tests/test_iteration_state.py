@@ -125,17 +125,54 @@ class IterationStateTests(unittest.TestCase):
             manifest.write_text(text, encoding="utf-8")
             with patch.dict(os.environ, {"FPGA_FLOW_STATE_ROOT": str(root / "state")}):
                 engine = FlowEngine(load_profile(manifest))
+                def declare(engine):
+                    from fpga_flow.iteration import _review_inputs
+                    reviewed = _review_inputs(engine.profile, engine.profile.stages)
+                    (root/"verification.json").write_text(json.dumps({"version":1,"stages":{
+                        k:dict(action="host" if k=="smoke" else "software",
+                               reserve_mib=128, contract=v["contract"]) for k,v in reviewed.items()}}))
+                declare(engine)
                 journal = TaskJournal(engine.profile.state_dir)
                 task = journal.create("Change the app", root, project_id="iteration-demo")
                 plan = plan_iteration(engine, changed_paths=["src/app.c"], task_id=task["task_id"])
                 self.assertEqual(plan["status"], "ready")
-                self.assertEqual(plan["build_stages"], ["app"])
+                self.assertEqual([n["stage"] for n in plan["nodes"]], ["app","smoke"])
                 self.assertEqual(plan["validation_suites"], ["fast"])
                 result = execute_iteration_plan(engine, plan["plan_id"])
                 task_record = journal.read(task["task_id"])
+                self.assertEqual(plan["nodes"][1]["needs"], ["stage/app"])
+                cached = plan_iteration(engine, changed_paths=["src/app.c"])
+                self.assertTrue(all(n["reuse_only"] for n in cached["nodes"]))
+                from fpga_flow.engine import FlowError
+                from fpga_flow.iteration import IterationError
+                next(root.glob("build/**/app.txt")).unlink()
+                with patch.object(engine, "_dispatch") as dispatch, self.assertRaises(FlowError):
+                    execute_iteration_plan(engine, cached["plan_id"])
+                dispatch.assert_not_called()
+
+                manifest.write_text(text.replace('needs = ["app"]', 'needs = []'), encoding="utf-8")
+                engine = FlowEngine(load_profile(manifest))
+                declare(engine)
+                early = plan_iteration(engine, changed_paths=["src/app.c"])
+                self.assertTrue(all(not n["needs"] for n in early["nodes"]))
+                with patch.object(engine, "_execute_schedule", side_effect=ValueError("short test failed")) as schedule, \
+                        self.assertRaisesRegex(ValueError, "short test"):
+                    execute_iteration_plan(engine, early["plan_id"])
+                self.assertEqual(schedule.call_count, 1)
+                self.assertEqual(schedule.call_args.args[1], ["smoke"])
+                early["limits"]["max_implementations"] = 1
+                path = engine.profile.state_dir / "plans" / (early["plan_id"] + ".json")
+                path.write_text(json.dumps(early))
+                with self.assertRaisesRegex(IterationError, "decisions"):
+                    execute_iteration_plan(engine, early["plan_id"])
+                with patch("fpga_flow.engine.inventory_toml", side_effect=ValueError("broken inventory")), \
+                        patch.object(engine, "_dispatch") as dispatch, self.assertRaises(FlowError) as error:
+                    engine.build("app", force=True)
+                self.assertEqual(error.exception.code, "FLOW-PROJECT-INVENTORY")
+                dispatch.assert_not_called()
             self.assertEqual(result["status"], "passed")
             self.assertGreaterEqual(len(result["run_ids"]), 2)
-            self.assertEqual(len(result["validation_results"]), 1)
+            self.assertEqual(result["results"]["stage/smoke"]["status"], "passed")
             self.assertEqual(task_record["acceptance"][-1]["status"], "passed")
             self.assertEqual(task_record["run_ids"], result["run_ids"])
 

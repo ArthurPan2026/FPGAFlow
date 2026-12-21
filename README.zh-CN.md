@@ -1,6 +1,8 @@
 # FPGAFlow
 
-**面向 Vivado 与 Vitis 的 FPGA 工程自动化工具，让工程师和 AI 智能体用同一份清单开发 IP、验证设计、部署板卡并交付版本。**
+**面向 AI 智能体的 FPGA 工程设计、验证、优化与交付平台。** 工程师与智能体共用工程清单、实验记录和验证证据，在有限计算预算下协同使用 Vivado、Vitis 和开源验证工具。
+
+从 [工程摘要、实现限额与候选复核](docs/optimization.zh-CN.md) 开始。进入已配置的工程运行 `fpga-flow brief --json`，查看近期结果及下一步建议。只读查询不授予部署权限。
 
 [English](README.md) · **简体中文**　|　[快速开始](#快速开始) · [IP 开发](docs/ip-development.zh-CN.md) · [智能体工作流](docs/agent-workflow.zh-CN.md) · [版本下载](https://github.com/ArthurPan2026/FPGAFlow/releases)
 
@@ -14,11 +16,17 @@
 | [部署与板测](docs/uart-validation.zh-CN.md) | 协调共享设备，按工程配置执行 XSDB/JTAG 部署与串口断言 | 目标板、命令响应、指标与判定结果 |
 | [交付与复核](docs/verification.zh-CN.md) | 审查发布计划，按交付清单打包，核对证据和摘要 | 本地交付包、`delivery.json`、`SHA256SUMS` |
 
+## 平台架构
+
+![平台架构](docs/figures/platform.zh-CN.svg)
+
+[可编辑源图](docs/figures/platform.zh-CN.drawio) · [从一次请求读懂源码](docs/walkthrough.zh-CN.md)
+
 ## 快速开始
 
 ### 从源码安装
 
-以下命令适用于 Linux 和 Python 3.15 及以上版本。当前分支对应 [1.5.0](CHANGELOG.zh-CN.md)。使用已发布版本时，请阅读对应标签下的文档。
+以下命令适用于 Linux 和 Python 3.15 及以上版本。当前工作树为 [2.0.0](CHANGELOG.zh-CN.md) 本地构建。新流程见[优化与本地交付](docs/optimization.zh-CN.md)。使用已发布版本时，请阅读对应标签下的文档。
 
 ```sh
 git clone https://github.com/ArthurPan2026/FPGAFlow.git
@@ -27,6 +35,7 @@ python3.15 -m venv .venv
 . .venv/bin/activate
 python -m pip install .
 fpga-flow --version
+python examples/offline_review.py
 ```
 
 ### 实例：将 EmbeddedVideoIP 接入应用工程

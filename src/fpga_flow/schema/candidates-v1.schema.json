@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FPGAFlow read-only candidate review",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "kind": {
+          "const": "compare"
+        },
+        "baseline": {
+          "type": "string",
+          "pattern": "^[a-zA-Z_][a-zA-Z_0-9]*$",
+          "maxLength": 64
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z_0-9]*$",
+            "maxLength": 64
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "maxItems": 12
+        },
+        "campaign": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "simulation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "version",
+        "kind",
+        "baseline",
+        "candidates",
+        "seed"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "kind": {
+          "const": "memory"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-zA-Z_][a-zA-Z_0-9]*$",
+          "maxLength": 64
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "instance": {
+          "type": "string",
+          "pattern": "^[a-zA-Z_][a-zA-Z_0-9]*$",
+          "maxLength": 64
+        },
+        "inputs": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "minProperties": 1,
+          "maxProperties": 32
+        },
+        "checkpoint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "checkpoint_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "physical_bits": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "tile_equivalent": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "port_bindings": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z_0-9]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "minProperties": 1,
+          "maxProperties": 32
+        },
+        "proposed_mapping": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "obligations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "maxItems": 32
+        }
+      },
+      "required": [
+        "version",
+        "kind",
+        "name",
+        "source",
+        "instance",
+        "inputs",
+        "checkpoint",
+        "checkpoint_sha256",
+        "physical_bits",
+        "tile_equivalent",
+        "port_bindings",
+        "proposed_mapping",
+        "obligations"
+      ]
+    }
+  ]
+}

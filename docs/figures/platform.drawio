@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="app.diagrams.net" type="device">
+<diagram id="platform" name="FPGAFlow">
+<mxGraphModel grid="1" gridSize="10" page="1" pageWidth="1160" pageHeight="570" background="#ffffff">
+<root>
+<mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="t" value="FPGAFlow   /   2.0.0" vertex="1" parent="1" style="text;html=0;fontFamily=Arial;fontStyle=1;fontSize=26;fontColor=#15384A;align=left;"><mxGeometry x="24" y="16" width="430" height="48" as="geometry"/></mxCell>
+<mxCell id="s" value="Architecture and evidence boundaries" vertex="1" parent="1" style="text;html=0;fontFamily=Arial;fontSize=20;fontColor=#36636B;align=right;"><mxGeometry x="540" y="16" width="594" height="48" as="geometry"/></mxCell>
+<mxCell id="a" value="Interfaces" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#13374C;strokeColor=none;fontStyle=1;fontColor=#FFFFFF;fontSize=18;"><mxGeometry x="24" y="80" width="190" height="80" as="geometry"/></mxCell>
+<mxCell id="a1" value="Engineer   /   CLI" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#E3EFF6;strokeColor=#B2D0E0;fontColor=#13374C;fontSize=17;"><mxGeometry x="230" y="80" width="290" height="80" as="geometry"/></mxCell>
+<mxCell id="a2" value="Agent   /   MCP" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#E3EFF6;strokeColor=#B2D0E0;fontColor=#13374C;fontSize=17;"><mxGeometry x="536" y="80" width="290" height="80" as="geometry"/></mxCell>
+<mxCell id="a3" value="Project manifest" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#E3EFF6;strokeColor=#B2D0E0;fontColor=#13374C;fontSize=17;"><mxGeometry x="842" y="80" width="290" height="80" as="geometry"/></mxCell>
+<mxCell id="b" value="Planning" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#13374C;strokeColor=none;fontStyle=1;fontColor=#FFFFFF;fontSize=18;"><mxGeometry x="24" y="176" width="190" height="80" as="geometry"/></mxCell>
+<mxCell id="b1" value="Change impact" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#E3EFF6;strokeColor=#B2D0E0;fontColor=#13374C;fontSize=17;"><mxGeometry x="230" y="176" width="290" height="80" as="geometry"/></mxCell>
+<mxCell id="b2" value="Required checks" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#E3EFF6;strokeColor=#B2D0E0;fontColor=#13374C;fontSize=17;"><mxGeometry x="536" y="176" width="290" height="80" as="geometry"/></mxCell>
+<mxCell id="b3" value="Budgets and approvals" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#E3EFF6;strokeColor=#B2D0E0;fontColor=#13374C;fontSize=17;"><mxGeometry x="842" y="176" width="290" height="80" as="geometry"/></mxCell>
+<mxCell id="c" value="Execution" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#096B65;strokeColor=none;fontStyle=1;fontColor=#FFFFFF;fontSize=18;"><mxGeometry x="24" y="272" width="190" height="80" as="geometry"/></mxCell>
+<mxCell id="c1" value="Simulation and formal proof" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#E2F3EC;strokeColor=#9BCFC0;fontColor=#124C45;fontSize=17;"><mxGeometry x="230" y="272" width="290" height="80" as="geometry"/></mxCell>
+<mxCell id="c2" value="Vivado and Vitis" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#E2F3EC;strokeColor=#9BCFC0;fontColor=#124C45;fontSize=17;"><mxGeometry x="536" y="272" width="290" height="80" as="geometry"/></mxCell>
+<mxCell id="c3" value="Authorized board tests" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#E2F3EC;strokeColor=#9BCFC0;fontColor=#124C45;fontSize=17;"><mxGeometry x="842" y="272" width="290" height="80" as="geometry"/></mxCell>
+<mxCell id="d" value="Evidence" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#096B65;strokeColor=none;fontStyle=1;fontColor=#FFFFFF;fontSize=18;"><mxGeometry x="24" y="368" width="190" height="80" as="geometry"/></mxCell>
+<mxCell id="d1" value="Input and artifact identities" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#E2F3EC;strokeColor=#9BCFC0;fontColor=#124C45;fontSize=17;"><mxGeometry x="230" y="368" width="290" height="80" as="geometry"/></mxCell>
+<mxCell id="d2" value="Checkpoints and reports" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#E2F3EC;strokeColor=#9BCFC0;fontColor=#124C45;fontSize=17;"><mxGeometry x="536" y="368" width="290" height="80" as="geometry"/></mxCell>
+<mxCell id="d3" value="Measured outcomes" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#E2F3EC;strokeColor=#9BCFC0;fontColor=#124C45;fontSize=17;"><mxGeometry x="842" y="368" width="290" height="80" as="geometry"/></mxCell>
+<mxCell id="e" value="Decisions" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#774E18;strokeColor=none;fontStyle=1;fontColor=#FFFFFF;fontSize=18;"><mxGeometry x="24" y="464" width="190" height="80" as="geometry"/></mxCell>
+<mxCell id="e1" value="Candidate comparison" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#FFF1D8;strokeColor=#E9CB9B;fontColor=#71491A;fontSize=17;"><mxGeometry x="230" y="464" width="290" height="80" as="geometry"/></mxCell>
+<mxCell id="e2" value="Offline decision replay" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#FFF1D8;strokeColor=#E9CB9B;fontColor=#71491A;fontSize=17;"><mxGeometry x="536" y="464" width="290" height="80" as="geometry"/></mxCell>
+<mxCell id="e3" value="Project signoff and release" vertex="1" parent="1" style="rounded=1;arcSize=12;html=0;fillColor=#FFF1D8;strokeColor=#E9CB9B;fontColor=#71491A;fontSize=17;"><mxGeometry x="842" y="464" width="290" height="80" as="geometry"/></mxCell>
+</root></mxGraphModel></diagram></mxfile>

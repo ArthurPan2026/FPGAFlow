@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import threading
 import time
+from contextvars import copy_context
 import uuid
 
 from . import __version__ as FPGA_FLOW_VERSION
@@ -164,6 +165,48 @@ def _stage_contract(profile: FlowConfig, stage: StageConfig, target: str | None)
             from .ip_gates import metrics
             contract["ip_metrics"] = metrics(profile).get(stage.name, [])
     return contract
+
+
+def _config_summary(profile: FlowConfig) -> dict[str, Any]:
+    return {"source": profile.local_config_source, "loaded": profile.local_config_loaded,
+            "adjacent_ignored": profile.adjacent_config_ignored}
+
+
+def _cache_difference(state: Path, record: Mapping[str, Any], contract: Mapping[str, Any],
+                      inputs: Mapping[str, str], dependencies: Mapping[str, Any],
+                      versions: Mapping[str, str]) -> str | None:
+    """Explain a miss from a verified snapshot. Never use a snapshot to grant reuse."""
+    run_id = record.get("run_id")
+    if not isinstance(run_id, str) or not run_id or not all(c.isalnum() or c == "-" for c in run_id):
+        return None
+    try:
+        old = json.loads((state / "inputs" / f"{run_id}.json").read_text(encoding="utf-8"))
+        if not isinstance(old, dict) or not all(isinstance(old.get(k), dict)
+                                                for k in ("contract", "inputs", "dependencies", "tools")):
+            return None
+        before = old["contract"]
+        if stage_fingerprint(before, old["inputs"], old["dependencies"], old["tools"]) != record["fingerprint"]:
+            return None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    changes = []
+    if old["inputs"] != inputs:
+        changes.append("输入文件")
+    if old["dependencies"] != dependencies:
+        changes.append("上游产物或指纹")
+    if old["tools"] != versions:
+        changes.append("工具版本")
+    # Only emit known categories. Never expose command lines, selectors or env values.
+    if before != contract:
+        keys = {k for k in set(before) | set(contract) if before.get(k) != contract.get(k)}
+        for key, label in (("project_context", "工程配置"), ("target_profile", "目标配置"),
+                           ("toolchain_specs", "工具配置"), ("env", "阶段环境"), ("command", "命令")):
+            if key in keys:
+                changes.append(label)
+                keys.remove(key)
+        if keys:
+            changes.append("阶段契约")
+    return f"相对 {run_id} 已改变的项目为 " + "、".join(changes) if changes else None
 
 
 def _stage_input_hashes(profile: FlowConfig, stage: StageConfig) -> dict[str, str]:
@@ -858,6 +901,9 @@ class FlowEngine:
                     continue
                 fingerprint = stage_fingerprint(contract, inputs, dependency_hashes, versions)
                 if record.get("fingerprint") != fingerprint:
+                    if record is candidates[0] and self.profile.project_descriptor is not None:
+                        last_reason = _cache_difference(self.store.state_dir, record, contract, inputs,
+                                                        dependency_hashes, versions) or last_reason
                     continue
                 if stage.outputs and not _outputs_match(record, fingerprint, stage.outputs, self.profile.root):
                     last_reason = "一个或多个必需产物缺失或哈希无效"
@@ -966,7 +1012,7 @@ class FlowEngine:
             env["FPGA_FLOW_MANIFEST_PATH"] = str(self.store.manifest_path.resolve())
             env["FPGA_FLOW_TARGET"] = target or ""
             target_profile = self.profile.targets.get(target or "", {})
-            if isinstance(target_profile, Mapping):
+            if stage.kind not in {"build", "test"} and isinstance(target_profile, Mapping):
                 uart_profile = target_profile.get("uart", {})
                 if isinstance(uart_profile, Mapping):
                     uart_port = uart_profile.get("port") or uart_profile.get("device")
@@ -985,8 +1031,15 @@ class FlowEngine:
                     if (self.profile.root / arg).is_file() and not Path(arg).is_absolute()
                     else arg for arg in command)
                 cwd = workspace
+            timeout = stage.timeout_seconds
+            deadline = getattr(self, "_iteration_deadline", None)
+            if deadline is not None:
+                remaining = int(deadline - time.monotonic())
+                if remaining < 1:
+                    raise FlowError("FLOW-BUDGET", "本轮验证时间已耗尽")
+                timeout = min(remaining, timeout or remaining)
             result = run_command(command, cwd=cwd, env=env,
-                                 timeout_seconds=stage.timeout_seconds, log_dir=run_dir,
+                                 timeout_seconds=timeout, log_dir=run_dir,
                                  on_progress=progress)
             return result, command
         provider = self.providers[runner]
@@ -1090,7 +1143,12 @@ class FlowEngine:
         force: bool = False,
         allow_side_effects: bool = False,
         prevalidated_dependencies: Mapping[str, Mapping[str, Any]] | None = None,
+        reuse_only: bool = False,
     ) -> dict[str, Any]:
+        from .authority import check_action
+        check_action(self, "stage", stage=stage.name)
+        from .experiment_budget import policy,charge
+        original_allocation=policy(self)
         self._check_side_effects((stage.name,), allow_side_effects)
         self._check_runner(stage)
         self._validate_runner_toolchains(stage)
@@ -1164,11 +1222,17 @@ class FlowEngine:
             cacheable = stage.kind in {"build", "test"} and not force
             cache_record: Mapping[str, Any] | None = None
             if cacheable:
-                valid, _, candidate = self._cache_state(
+                valid, cache_reason, candidate = self._cache_state(
                     stage.name, self.store.load(), {}, set(), selected_target
                 )
                 if valid and isinstance(candidate, Mapping):
-                    cache_record = candidate
+                    if candidate.get("fingerprint") == fingerprint:
+                        cache_record = candidate
+                    else:
+                        cache_reason = "当前工具探测结果或输入与已记录的指纹不同"
+            if reuse_only and cache_record is None:
+                raise FlowError("FLOW-REUSE-REQUIRED",
+                                f"{stage.name}: {cache_reason if cacheable else 'force 禁止复用'}")
             if cache_record is not None:
                 outputs = dict(cache_record.get("outputs", {}))
                 (run_dir / "stdout.log").write_text("", encoding="utf-8")
@@ -1188,6 +1252,14 @@ class FlowEngine:
                     command=command_preview, cache_hit=True, cache_source_record=cache_record,
                     elapsed_seconds=0.0,
                 )
+
+            # Inventory serialization also runs at completion. Catch broken XPR
+            # references and missing source globs before paying for the backend.
+            if stage.kind == "build" and self.profile.project_descriptor is not None:
+                try:
+                    inventory_toml(inventory_data(self.profile.project_descriptor))
+                except (ValueError, OSError) as exc:
+                    raise FlowError("FLOW-PROJECT-INVENTORY", str(exc)) from exc
 
             dispatch_stage = stage
             with self._stage_target_lock(stage, selected_target, run_id):
@@ -1212,6 +1284,11 @@ class FlowEngine:
                         dispatch_stage = stage
                 else:
                     dispatch_stage = stage
+                allocation=policy(self)
+                if allocation!=original_allocation:
+                    raise ValueError("Implementation budget changed before stage dispatch")
+                if allocation and stage.name in allocation["stages"]:
+                    charge(self,allocation,"stage:"+stage.name,run_id)
                 command_result, command_preview = self._dispatch(dispatch_stage, run_dir, selected_target, dependencies, versions)
             output_text = command_result.stdout + "\n" + command_result.stderr
             if not command_result.succeeded:
@@ -1484,11 +1561,29 @@ class FlowEngine:
         force: bool,
         allow_side_effects: bool,
         deploy_barrier: set[str] | None = None,
+        reuse_only: Sequence[str] = (),
     ) -> list[dict[str, Any]]:
         ordered = list(order)
         deploy_barrier = deploy_barrier or set()
         execute_order = [name for name in ordered if name in set(execute_names)]
         execute_set = set(execute_order)
+        from .authority import check_action
+        for name in execute_order:
+            check_action(self, "stage", stage=name)
+        protected = set(reuse_only)
+        if protected - set(ordered):
+            raise FlowError("FLOW-REUSE-SCOPE", f"阶段不在执行计划内：{sorted(protected - set(ordered))}")
+        if protected and force:
+            raise FlowError("FLOW-REUSE-SCOPE", "不能同时强制执行和要求复用")
+        # Check all protected branches before starting even independent workers.
+        # _execute_stage checks again with freshly probed tool versions.
+        for name in sorted(protected):
+            item = self.profile.stages[name]
+            if item.kind not in {"build", "test"}:
+                raise FlowError("FLOW-REUSE-SCOPE", f"不可缓存的阶段：{name}")
+            valid, reason, _ = self._cache_state(name, target=item.target or target)
+            if not valid:
+                raise FlowError("FLOW-REUSE-REQUIRED", f"{name}: {reason}")
         if (getattr(self.profile.project_descriptor, "ip", None) is not None
                 and any(self.profile.stages[n].kind in {"build", "deploy"} for n in execute_set)):
             from .ip_gates import preflight
@@ -1498,6 +1593,13 @@ class FlowEngine:
             self._check_runner(stage)
             self._validate_runner_toolchains(stage)
             self._check_side_effects((name,), allow_side_effects)
+            if stage.kind == "deploy" and _runner_name(stage) == "amd.zynq.jtag":
+                from .providers.amd import ZynqJTAGProvider, missing_jtag_options
+                if isinstance(self.providers.get(_runner_name(stage)), ZynqJTAGProvider):
+                    missing = missing_jtag_options(stage, self.profile, stage.target or target)
+                    if missing:
+                        raise FlowError("FLOW-JTAG-CONFIG",
+                                        f"JTAG 缺少 {', '.join(missing)}。请核对 FPGA_FLOW_LOCAL_CONFIG。")
             if stage.kind not in {"build", "test", "validate", "deploy"}:
                 raise FlowError("FLOW-STAGE-KIND", f"不支持的阶段类型：{stage.kind}")
 
@@ -1578,9 +1680,10 @@ class FlowEngine:
                                 if isinstance(record, Mapping)
                             }
                     future = pool.submit(
-                        self._execute_stage, stage, target=target, force=force,
+                        copy_context().run, self._execute_stage, stage, target=target, force=force,
                         allow_side_effects=allow_side_effects,
                         prevalidated_dependencies=prevalidated_dependencies,
+                        reuse_only=name in protected,
                     )
                     running[future] = (name, resources)
                     active_resources.update(resources)
@@ -1615,7 +1718,7 @@ class FlowEngine:
 
     def build(self, stage: str, *, with_deps: bool = False, force: bool = False,
               target: str | None = None, allow_side_effects: bool = False,
-              wait_lock: bool = False) -> dict[str, Any]:
+              wait_lock: bool = False, reuse_only: Sequence[str] = ()) -> dict[str, Any]:
         with self._mutation_guard("build", wait_lock=wait_lock):
             requested = self.profile.stages.get(stage)
             if requested is None:
@@ -1629,7 +1732,7 @@ class FlowEngine:
             execute = order if with_deps else [stage]
             completed = self._execute_schedule(
                 order, execute, target=selected_target, force=force,
-                allow_side_effects=allow_side_effects,
+                allow_side_effects=allow_side_effects, reuse_only=reuse_only,
             )
             self._refresh_bundle(selected_target, required=False)
             return {"status": "succeeded", "operation": "build", "project": self.profile.project_name,
@@ -1996,6 +2099,7 @@ class FlowEngine:
                 "schema_version": SCHEMA_VERSION, "stage": "doctor", "status": status,
                 "target": selected_target, "scope": {"stage": stage, "suite": suite},
                 "selected_stages": scope_names, "tool_versions": versions,
+                "local_config": _config_summary(self.profile),
                 "toolchain_details": details, "preflight_details": preflight,
                 "warnings": warnings, "inputs": {}, "dependencies": {}, "outputs": {},
                 "command": [], "started_at_utc": started, "completed_at_utc": completed,
@@ -2061,12 +2165,25 @@ class FlowEngine:
                 rows.append(row)
                 continue
             if item.kind == "deploy":
+                if _runner_name(item) == "amd.zynq.jtag":
+                    from .providers.amd import ZynqJTAGProvider, missing_jtag_options
+                    missing = (missing_jtag_options(item, self.profile, item.target or selected_target)
+                               if isinstance(self.providers.get(_runner_name(item)), ZynqJTAGProvider) else [])
+                    if missing:
+                        row["missing_target_options"] = missing
+                        row["configuration_hint"] = (
+                            "请核对目标与阶段选项。可用 FPGA_FLOW_LOCAL_CONFIG 显式选择已审查的本机配置。")
                 if item.target and selected_target and item.target != selected_target:
                     row.update({"action": "skip-target", "status": "not-selected",
                                 "detail": f"阶段固定使用目标 {item.target!r}"})
                 elif stage == name:
-                    row.update({"action": "deploy", "status": "explicit-only",
-                                "detail": "需显式选择该部署阶段"})
+                    if row.get("missing_target_options"):
+                        row.update({"action": "blocked", "status": "fail",
+                                    "detail": "JTAG 缺少 " + ", ".join(row["missing_target_options"])
+                                              + "。" + row["configuration_hint"]})
+                    else:
+                        row.update({"action": "deploy", "status": "explicit-only",
+                                    "detail": "需显式选择该部署阶段"})
                 else:
                     row.update({"action": "explicit-deploy-only", "status": "blocked",
                                 "detail": "部署阶段不会由 plan 或 release 自动执行"})
@@ -2097,6 +2214,7 @@ class FlowEngine:
         return {
             "status": "ready", "project": self.profile.project_name, "target": selected_target,
             "scope": {"stage": stage, "suite": suite}, "commands_launched": False,
+            "local_config": _config_summary(self.profile),
             "max_parallel_stages": self.profile.max_parallel_stages, "stages": rows,
         }
 

@@ -146,6 +146,34 @@ needs = ["import"]
             return {"flow": {"status": "succeeded", "stages": []}}
         return WorkspaceDAG.from_file(manifest, flow_runner=fake_flow), pair
 
+    def test_workspace_review_omits_writes_and_requires_separate_authority(self):
+        from fpga_flow.workspace_review import impact
+        dag,_=self._workspace()
+        for change in ("hardware","driver","interface","packaging"):
+            r=impact(dag,"canonical",change)
+            self.assertFalse(r["commands_launched"] or r["execution_authorized"] or r["reuse_authorized"])
+            self.assertEqual(r["direct"], ["release","import"])
+            self.assertIn("import",r["import_or_device_review"])
+            self.assertEqual(len(r["nodes"]),3)
+        self.assertFalse((self.consumer/"ip-repo/embedded-video-ip/new.txt").exists())
+        with self.assertRaises(ValueError):
+            impact(dag,"canonical","unknown")
+
+    def test_device_restore_is_fail_closed(self):
+        from fpga_flow.workspace_review import state_review
+        original={"saves/slot-2":"digest","resume":False,"volume":60}
+        trial={"saves/slot-2":"new","resume":True}
+        denied=state_review(original, trial, ["resume"], original)
+        self.assertEqual(denied["status"],"blocked")
+        self.assertEqual(denied["denied"],["saves/slot-2"])
+        for restored in (None,dict(original,resume=True),{"volume":60},dict(original,volume=True)):
+            self.assertEqual(state_review(original,trial,list(trial),restored)["status"],"incomplete")
+        good=state_review(original,trial,list(trial),original)
+        self.assertEqual(good["status"],"passed")
+        self.assertFalse(good["device_access"] or good["signoff"])
+        with self.assertRaises(ValueError):
+            state_review({"saves":None},{"saves":"x"},["saves"])
+
     def test_import_rejects_wrong_xml_identity(self):
         dag, _ = self._workspace()
         dag.config.nodes["import"].raw["component_xml_path"] = (

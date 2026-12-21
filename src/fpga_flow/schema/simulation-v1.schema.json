@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FPGAFlow simulation suites",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "suites": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z_0-9]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^[^\\u0000-\\u001f]+$"
+            },
+            "maxItems": 128,
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "design_sources": {
+            "type": "array", "minItems": 1, "maxItems": 128, "uniqueItems": true,
+            "items": {"type": "string", "minLength": 1, "maxLength": 512}
+          },
+          "top": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z_0-9]*$"
+          },
+          "backends": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "iverilog",
+                "verilator",
+                "ghdl",
+                "xsim"
+              ]
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "pass": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_ .:=/-]{2,159}$"
+          },
+          "timeout": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1800
+          },
+          "four_state": {
+            "type": "boolean"
+          },
+          "vendor": {
+            "type": "boolean"
+          },
+          "seed_port": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z_0-9]*$"
+          },
+          "vectors": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^[^\\u0000-\\u001f]+$"
+            },
+            "maxItems": 32,
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "trace": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "version": {"enum": [1, 2]},
+              "mode": {"enum": ["cycle", "transaction", "frame"]},
+              "domain": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z_0-9]*$"},
+              "count": {"anyOf": [{"const": "dynamic"}, {"type": "integer", "minimum": 1}]},
+              "widths": {
+                "type": "array", "minItems": 1, "maxItems": 64,
+                "items": {"type": "integer", "minimum": 1, "maximum": 65536}
+              },
+              "latency": {
+                "type": "array", "minItems": 2, "maxItems": 2,
+                "items": {"type": "integer", "minimum": 0}
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z_0-9]*$"
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "valid_when": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z_0-9]*$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z_0-9]*$"
+                }
+              }
+            },
+            "required": ["fields"],
+            "if": {"properties": {"version": {"const": 2}}, "required": ["version"]},
+            "then": {
+              "required": ["mode", "domain", "widths", "count"],
+              "properties": {"fields": {"minItems": 2, "prefixItems": [{"const": "stimulus"}]}},
+              "if": {"properties": {"mode": {"const": "transaction"}}},
+              "then": {"required": ["latency"]},
+              "else": {"not": {"required": ["latency"]}}
+            },
+            "else": {
+              "propertyNames": {"enum": ["fields", "valid_when", "version"]}
+            }
+          }
+        },
+        "required": [
+          "sources",
+          "top",
+          "backends",
+          "pass",
+          "four_state",
+          "vendor"
+        ]
+      }
+    }
+  },
+  "required": [
+    "version",
+    "suites"
+  ]
+}

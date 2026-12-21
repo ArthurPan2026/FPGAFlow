@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FIG = ROOT / 'docs/figures'
 PAGES = ["CHANGELOG.md","README.md"]
-FIGURES = ["flow-overview","workspace-dag"]
+FIGURES = ["flow-overview","workspace-dag","simulation","platform"]
 
 
 def require(ok, message):

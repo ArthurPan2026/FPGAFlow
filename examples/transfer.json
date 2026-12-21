@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "source": "synthetic",
+  "minimum_designs": 3,
+  "objectives": {
+    "lut": "minimize",
+    "wns_ns": "maximize"
+  },
+  "priority": [
+    "lut",
+    "wns_ns"
+  ],
+  "limits": {
+    "wns_ns": {
+      "min": 0
+    }
+  },
+  "budget": {
+    "seconds": 20,
+    "attempts": 1
+  },
+  "target": {
+    "as_of": 80,
+    "features": {
+      "design": "target",
+      "part": "sample-7",
+      "scope": "ooc",
+      "tool": "sample-2025",
+      "clock_ns": 10,
+      "structure": "counter",
+      "baseline": {
+        "lut": 100,
+        "ff": 80,
+        "bram": 1,
+        "dsp": 0,
+        "wns_ns": 0.25
+      }
+    }
+  },
+  "candidates": [
+    {
+      "id": "safe",
+      "strategy": "compact",
+      "verification": "passed"
+    },
+    {
+      "id": "incomplete",
+      "strategy": "compact",
+      "verification": "unknown"
+    },
+    {
+      "id": "unseen",
+      "strategy": "unknown",
+      "verification": "passed"
+    }
+  ],
+  "observations": [
+    {"id":"row-1","features":{"design":"origin-0","part":"sample-7","scope":"ooc","tool":"sample-2025","clock_ns":10,"structure":"counter","baseline":{"lut":100,"ff":80,"bram":1,"dsp":0,"wns_ns":0.25}},"strategy":"compact","decision_at":1,"observed_at":8,"status":"passed","metrics":{"lut":90,"ff":80,"bram":1,"dsp":0,"wns_ns":0.35},"cost_seconds":12},
+    {"id":"row-2","features":{"design":"origin-1","part":"sample-7","scope":"ooc","tool":"sample-2025","clock_ns":10,"structure":"counter","baseline":{"lut":102,"ff":80,"bram":1,"dsp":0,"wns_ns":0.25}},"strategy":"compact","decision_at":11,"observed_at":18,"status":"passed","metrics":{"lut":92,"ff":80,"bram":1,"dsp":0,"wns_ns":0.4},"cost_seconds":13},
+    {"id":"row-3","features":{"design":"origin-2","part":"sample-7","scope":"ooc","tool":"sample-2025","clock_ns":10,"structure":"counter","baseline":{"lut":104,"ff":80,"bram":1,"dsp":0,"wns_ns":0.25}},"strategy":"compact","decision_at":21,"observed_at":28,"status":"passed","metrics":{"lut":94,"ff":80,"bram":1,"dsp":0,"wns_ns":0.45},"cost_seconds":14},
+    {"id":"row-4","features":{"design":"origin-3","part":"sample-7","scope":"ooc","tool":"sample-2025","clock_ns":10,"structure":"counter","baseline":{"lut":106,"ff":80,"bram":1,"dsp":0,"wns_ns":0.25}},"strategy":"compact","decision_at":31,"observed_at":38,"status":"passed","metrics":{"lut":96,"ff":80,"bram":1,"dsp":0,"wns_ns":0.34},"cost_seconds":15},
+    {"id":"row-5","features":{"design":"origin-4","part":"sample-7","scope":"ooc","tool":"sample-2025","clock_ns":10,"structure":"counter","baseline":{"lut":108,"ff":80,"bram":1,"dsp":0,"wns_ns":0.25}},"strategy":"compact","decision_at":41,"observed_at":48,"status":"passed","metrics":{"lut":98,"ff":80,"bram":1,"dsp":0,"wns_ns":0.4},"cost_seconds":16},
+    {"id":"row-6","features":{"design":"origin-5","part":"sample-7","scope":"ooc","tool":"sample-2025","clock_ns":10,"structure":"counter","baseline":{"lut":110,"ff":80,"bram":1,"dsp":0,"wns_ns":0.25}},"strategy":"compact","decision_at":51,"observed_at":58,"status":"passed","metrics":{"lut":100,"ff":80,"bram":1,"dsp":0,"wns_ns":0.37},"cost_seconds":17}
+  ]
+}

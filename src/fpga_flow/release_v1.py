@@ -350,9 +350,11 @@ def execute_release_plan(engine: FlowEngine, plan_id: str, *, approval_id: str |
         except ValueError as exc:
             raise ReleaseError(str(exc)) from exc
 
-    result = engine.release(target=plan.get("target"),
-                            include_optional=bool(plan.get("include_optional", False)),
-                            allow_side_effects=allow_side_effects, force=force)
+    from .authority import authorized
+    with authorized(engine, plan):
+        result = engine.release(target=plan.get("target"),
+                                include_optional=bool(plan.get("include_optional", False)),
+                                allow_side_effects=allow_side_effects, force=force)
     successful = result.get("status") == "succeeded"
     if not successful:
         return {"status": "failed", "plan_id": plan_id, "release": result, "delivery": None}

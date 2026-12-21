@@ -62,6 +62,10 @@ class McpServerTests(unittest.TestCase):
 
             names = asyncio.run(list_tool_names(server))
             self.assertTrue({'inspect_project', 'preview_project_manifest', 'plan', 'execute_plan',
+                             'simulation_plan', 'simulation_history', 'simulation_providers',
+                             'physical_query', 'implementation_history', 'plan_status', 'candidate_review', 'timing_recheck',
+                             'study_plan', 'capability_draft', 'next_experiment',
+                             'staged_plan', 'device_state_review', 'transform_review', 'design_transfer', 'optimization_plan', 'optimization_evidence', 'study_report', 'change_impact', 'build_advice', 'timing_review', 'suggest_experiment',
                              'ip_design_review', 'ip_acceptance_status', 'ip_delivery_plan',
                              'knowledge_search', 'knowledge_recommend',
                              'begin_checkpoint', 'rollback_checkpoint', 'export_handoff',

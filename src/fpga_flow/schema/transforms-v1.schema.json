@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Closed FPGAFlow kernel transforms",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "family": {
+      "const": "xc7"
+    },
+    "kernels": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 12,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "narrow",
+                  "pipeline"
+                ]
+              },
+              "left_bits": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8
+              },
+              "right_bits": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8
+              },
+              "port_bits": {
+                "type": "integer",
+                "minimum": 3,
+                "maximum": 32
+              },
+              "signed": {
+                "const": false
+              },
+              "allowed_latency_edges": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2
+              },
+              "limits": {
+                "type": "object",
+                "properties": {
+                  "lut": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  },
+                  "ff": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  },
+                  "bram": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10000
+                  },
+                  "dsp": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000
+                  },
+                  "ram_cells": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000
+                  }
+                },
+                "required": [
+                  "lut",
+                  "ff",
+                  "bram",
+                  "dsp",
+                  "ram_cells"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "kind",
+              "left_bits",
+              "right_bits",
+              "port_bits",
+              "signed",
+              "allowed_latency_edges",
+              "limits"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "storage"
+              },
+              "word_bits": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 18
+              },
+              "address_bits": {
+                "type": "integer",
+                "minimum": 4,
+                "maximum": 9
+              },
+              "collision": {
+                "const": "forward-new-data"
+              },
+              "initial": {
+                "const": "zero"
+              },
+              "latency_edges": {
+                "const": 1
+              },
+              "limits": {
+                "type": "object",
+                "properties": {
+                  "lut": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  },
+                  "ff": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  },
+                  "bram": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10000
+                  },
+                  "dsp": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000
+                  },
+                  "ram_cells": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000
+                  }
+                },
+                "required": [
+                  "lut",
+                  "ff",
+                  "bram",
+                  "dsp",
+                  "ram_cells"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "kind",
+              "word_bits",
+              "address_bits",
+              "collision",
+              "initial",
+              "latency_edges",
+              "limits"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "version",
+    "family",
+    "kernels"
+  ],
+  "additionalProperties": false
+}

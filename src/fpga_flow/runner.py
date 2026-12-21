@@ -176,6 +176,13 @@ def run_command(
                         include_streams=False)
         return result
 
+    from .execution_book import started
+    try:
+        started(process.pid, log_dir_path)
+    except Exception:
+        _terminate_process_tree(process)
+        raise
+
     if log_dir_path is not None:
         _write_json(log_dir_path / "execution.json", {
             "started_at_utc": started_text,
@@ -186,14 +193,39 @@ def run_command(
             "last_activity_monotonic": 0.0,
         })
 
+    # Timestamp adapter markers on receipt. Keep the two original byte streams intact.
+    marker_events = []
+    epoch_ms = time.time_ns() // 1_000_000
+
     def pump(name: str, pipe, file_obj) -> None:
         nonlocal last_activity
+        pending = b""
+        discard = False
+
+        def markers(data, final=False):
+            nonlocal pending, discard
+            seen = epoch_ms + round((time.monotonic() - start)*1000)
+            lines = (pending + data).split(b"\n")
+            pending = b"" if final else lines.pop()
+            for line in lines:
+                if not discard and len(line) <= 1024 and line.startswith(b"FPGA_FLOW_IMPL_"):
+                    with state_lock:
+                        if len(marker_events) <= 256:
+                            marker_events.append({"stream":name,"unix_ms":seen,
+                                                  "text":line.rstrip(b"\r").decode("utf-8",errors="replace")})
+                discard = False
+            if len(pending) > 1024:
+                pending, discard = b"", True
+
         try:
             while True:
                 chunk = pipe.read(65536)
                 if not chunk:
+                    if file_obj is not None:
+                        markers(b"", final=True)
                     break
                 if file_obj is not None:
+                    markers(chunk)
                     file_obj.write(chunk)
                     file_obj.flush()
                 with state_lock:
@@ -300,7 +332,7 @@ def run_command(
     )
     if log_dir_path is not None:
         _write_logs(log_dir_path, result, configured_env, timeout_seconds,
-                    include_streams=False)
+                    include_streams=False, marker_events=marker_events)
     return result
 
 
@@ -319,6 +351,7 @@ def _write_logs(
     timeout_seconds: float | None,
     *,
     include_streams: bool = True,
+    marker_events: list[dict] | None = None,
 ) -> None:
     log_dir.mkdir(parents=True, exist_ok=True)
     if include_streams:
@@ -344,5 +377,7 @@ def _write_logs(
         "stderr_truncated": result.stderr_truncated,
         "error": result.error,
     }
+    if marker_events and len(marker_events) <= 256:
+        result_record["implementation_events"] = sorted(marker_events, key=lambda item:item["unix_ms"])
     _write_json(log_dir / "command.json", command_record)
     _write_json(log_dir / "execution.json", result_record)

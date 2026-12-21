@@ -153,9 +153,46 @@ def _artifact(*, planned, loaded):
     return _decision(actual == expected, planned_sha256=expected, observed_sha256=actual)
 
 
+def _clock_selection(*, expected, stages):
+    if expected is None:
+        return "not_applicable", {"reason": "Fixed clock source"}
+    selected = [roots[pin ^ inverted] for roots, pin, inverted in stages]
+    return _decision(len(selected) == 2 and all(pair == expected for pair in selected),
+                     selected=selected)
+
+
+def _crossings(*, required, observed):
+    if required is None:
+        return "not_applicable", {"reason": "Single clock domain"}
+    return _decision(sorted(required) == sorted(observed), observed=observed)
+
+
+def _nested_tool(*, expected_child, actual_child):
+    if expected_child is None:
+        return "not_applicable", {"reason": "No nested invocation"}
+    return _decision(expected_child == actual_child, resolved=actual_child)
+
+
+_ROOTS = [["primary", 10], ["alternate", 10]]
+_READ = ["fast", "slow", "read_ptr", "read_meta", 2, "max_delay"]
+_WRITE = ["slow", "fast", "write_ptr", "write_meta", 2, "max_delay"]
+
+
 # The expected declaration code also guards against unrelated parse errors
 # being mistaken for successful defect detection.
 _CASES = (
+    ("CLOCK-002", "Post-synthesis and routed clock selection", _clock_selection, None,
+     dict(expected=_ROOTS[0], stages=[[_ROOTS, 1, 1], [_ROOTS, 0, 0]]),
+     dict(expected=_ROOTS[0], stages=[[_ROOTS, 1, 1], [_ROOTS, 1, 0]]),
+     dict(expected=None, stages=[])),
+    ("CDC-004", "Directional pointer coverage", _crossings, None,
+     dict(required=[_READ, _WRITE], observed=[_WRITE, _READ]),
+     dict(required=[_READ, _WRITE], observed=[_READ, _READ]),
+     dict(required=None, observed=[])),
+    ("BUILD-010", "Nested tool and module identity", _nested_tool, None,
+     dict(expected_child=["isolated", "local"], actual_child=["isolated", "local"]),
+     dict(expected_child=["isolated", "local"], actual_child=["host", "local"]),
+     dict(expected_child=None, actual_child=None)),
     ("RESET-002", "Auxiliary reset polarity", _reset, "reset.held",
      dict(pin=0, invert=1), dict(pin=0, invert=0), dict(pin=None, invert=0)),
     ("AXIS-001", "Frame configuration while stalled", _frame, None,

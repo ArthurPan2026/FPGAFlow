@@ -1,0 +1,24 @@
+<mxfile host="app.diagrams.net" type="device">
+<diagram id="sim" name="FPGAFlow">
+<mxGraphModel grid="1" gridSize="10" page="1" pageWidth="1160" pageHeight="680">
+<root>
+<mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="plate" value="" style="fillColor=#f5f5f5;strokeColor=none;" parent="1" vertex="1"><mxGeometry x="60" y="60" width="1040" height="560" as="geometry"/></mxCell>
+<mxCell id="title" value="FPGAFlow    /    2.1    /    工程决策与证据复核" style="text;whiteSpace=nowrap;html=0;fontFamily=Arial;fontColor=#143358;fontStyle=1;fontSize=24;align=left;" parent="1" vertex="1"><mxGeometry x="90" y="80" width="980" height="40" as="geometry"/></mxCell>
+<mxCell id="row1" value="01    请求与范围" style="rounded=1;arcSize=12;whiteSpace=nowrap;html=0;fontFamily=Arial;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#143358;align=left;spacingLeft=20;fontStyle=1;fontSize=17;" parent="1" vertex="1"><mxGeometry x="90" y="140" width="980" height="90" as="geometry"/></mxCell>
+<mxCell id="row2" value="02    计划与授权" style="rounded=1;arcSize=12;whiteSpace=nowrap;html=0;fontFamily=Arial;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#143358;align=left;spacingLeft=20;fontStyle=1;fontSize=17;" parent="1" vertex="1"><mxGeometry x="90" y="250" width="980" height="90" as="geometry"/></mxCell>
+<mxCell id="row3" value="03    执行与复用" style="rounded=1;arcSize=12;whiteSpace=nowrap;html=0;fontFamily=Arial;fillColor=#d5e8d4;strokeColor=#82b366;fontColor=#235234;align=left;spacingLeft=20;fontStyle=1;fontSize=17;" parent="1" vertex="1"><mxGeometry x="90" y="360" width="980" height="90" as="geometry"/></mxCell>
+<mxCell id="row4" value="04    决策复核" style="rounded=1;arcSize=12;whiteSpace=nowrap;html=0;fontFamily=Arial;fillColor=#ffe6cc;strokeColor=#d79b00;fontColor=#764600;align=left;spacingLeft=20;fontStyle=1;fontSize=17;" parent="1" vertex="1"><mxGeometry x="90" y="470" width="980" height="90" as="geometry"/></mxCell>
+<mxCell id="a1" value="CLI 与 MCP 目标" style="rounded=1;whiteSpace=nowrap;html=0;fontFamily=Arial;fontSize=16;fillColor=#ffffff;strokeColor=#6c8ebf;" parent="1" vertex="1"><mxGeometry x="290" y="160" width="240" height="50" as="geometry"/></mxCell>
+<mxCell id="a2" value="设计身份与输入快照" style="rounded=1;whiteSpace=nowrap;html=0;fontFamily=Arial;fontSize=16;fillColor=#ffffff;strokeColor=#6c8ebf;" parent="1" vertex="1"><mxGeometry x="550" y="160" width="240" height="50" as="geometry"/></mxCell>
+<mxCell id="a3" value="必测项与证据缺口" style="rounded=1;whiteSpace=nowrap;html=0;fontFamily=Arial;fontSize=16;fillColor=#ffffff;strokeColor=#6c8ebf;" parent="1" vertex="1"><mxGeometry x="810" y="160" width="240" height="50" as="geometry"/></mxCell>
+<mxCell id="b1" value="动作范围与一次性审批" style="rounded=1;whiteSpace=nowrap;html=0;fontFamily=Arial;fontSize=16;fillColor=#ffffff;strokeColor=#6c8ebf;" parent="1" vertex="1"><mxGeometry x="290" y="270" width="240" height="50" as="geometry"/></mxCell>
+<mxCell id="b2" value="局部诊断与完整依赖图" style="rounded=1;whiteSpace=nowrap;html=0;fontFamily=Arial;fontSize=16;fillColor=#ffffff;strokeColor=#6c8ebf;" parent="1" vertex="1"><mxGeometry x="550" y="270" width="240" height="50" as="geometry"/></mxCell>
+<mxCell id="b3" value="跨会话共享预算账本" style="rounded=1;whiteSpace=nowrap;html=0;fontFamily=Arial;fontSize=16;fillColor=#ffffff;strokeColor=#6c8ebf;" parent="1" vertex="1"><mxGeometry x="810" y="270" width="240" height="50" as="geometry"/></mxCell>
+<mxCell id="c1" value="多后端仿真  /  SBY  /  EQY" style="rounded=1;whiteSpace=nowrap;html=0;fontFamily=Arial;fontSize=16;fillColor=#ffffff;strokeColor=#82b366;" parent="1" vertex="1"><mxGeometry x="290" y="380" width="370" height="50" as="geometry"/></mxCell>
+<mxCell id="c2" value="Vivado    /    分段执行或合并会话" style="rounded=1;whiteSpace=nowrap;html=0;fontFamily=Arial;fontSize=16;fillColor=#ffffff;strokeColor=#82b366;" parent="1" vertex="1"><mxGeometry x="680" y="380" width="370" height="50" as="geometry"/></mxCell>
+<mxCell id="d1" value="反例与未决结果分类" style="rounded=1;whiteSpace=nowrap;html=0;fontFamily=Arial;fontSize=16;fillColor=#ffffff;strokeColor=#d79b00;" parent="1" vertex="1"><mxGeometry x="290" y="490" width="240" height="50" as="geometry"/></mxCell>
+<mxCell id="d2" value="共同场景与排名敏感性" style="rounded=1;whiteSpace=nowrap;html=0;fontFamily=Arial;fontSize=16;fillColor=#ffffff;strokeColor=#d79b00;" parent="1" vertex="1"><mxGeometry x="550" y="490" width="240" height="50" as="geometry"/></mxCell>
+<mxCell id="d3" value="交付包独立复算" style="rounded=1;whiteSpace=nowrap;html=0;fontFamily=Arial;fontSize=16;fillColor=#ffffff;strokeColor=#d79b00;" parent="1" vertex="1"><mxGeometry x="810" y="490" width="240" height="50" as="geometry"/></mxCell>
+<mxCell id="note" value="局部诊断保留剩余义务。求解超时不淘汰候选。历史结果不能替代当前环境的签核。" style="text;whiteSpace=nowrap;html=0;fontFamily=Arial;fontColor=#415572;fontSize=15;align=left;" parent="1" vertex="1"><mxGeometry x="90" y="570" width="980" height="30" as="geometry"/></mxCell>
+</root></mxGraphModel></diagram></mxfile>

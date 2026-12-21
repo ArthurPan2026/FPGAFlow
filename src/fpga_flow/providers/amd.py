@@ -133,6 +133,12 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+def missing_jtag_options(stage: StageConfig, profile: FlowConfig, target: str | None) -> list[str]:
+    options = _target_options(stage, profile, target)
+    required = ("hw_server_url", "ps_target_pattern", "pl_target_pattern", "cpu_target_pattern")
+    return [key for key in required if not str(options.get(key) or "").strip()]
+
+
 class ZynqJTAGProvider:
     """使用 XSDB Tcl 执行 PL+PS 联合部署，并由 profile 提供目标筛选条件。"""
 
@@ -140,8 +146,7 @@ class ZynqJTAGProvider:
                   target: str | None) -> dict[str, Any]:
         toolchain = _toolchain_prefix(stage, profile, _jtag_toolchain_name(stage, profile))
         options = _target_options(stage, profile, target)
-        required = ("hw_server_url", "ps_target_pattern", "pl_target_pattern", "cpu_target_pattern")
-        missing = [name for name in required if name not in options]
+        missing = missing_jtag_options(stage, profile, target)
         if missing:
             raise AMDProviderError(f"JTAG profile 缺少预检选项：{', '.join(missing)}")
         script = run_dir / "jtag_preflight.tcl"

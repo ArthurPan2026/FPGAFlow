@@ -9,6 +9,8 @@ import re
 import tempfile
 from typing import Any, Iterable, Mapping
 
+from .atomic import write_json
+
 from .locking import ProjectRunLock
 
 _MAX_FILE_BYTES = 256 * 1024 * 1024
@@ -42,17 +44,7 @@ def _safe_path(root: Path, relative: str) -> Path:
 
 def _atomic_json(path: Path, data: Mapping[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
-            json.dump(data, stream, ensure_ascii=False, sort_keys=True, indent=2)
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+    write_json(path, data, allow_nan=True)
 
 
 def _save_object(objects: Path, data: bytes) -> str:

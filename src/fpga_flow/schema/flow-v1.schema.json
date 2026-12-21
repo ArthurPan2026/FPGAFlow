@@ -279,6 +279,21 @@
       "allOf": [
         {
           "if": {
+            "required": ["runner"],
+            "properties": {"runner": {"const": "amd.uart.commands"}}
+          },
+          "then": {
+            "properties": {
+              "options": {
+                "properties": {
+                  "protocol": {"enum": ["console", "transaction-v1"], "default": "console"}
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
             "properties": {
               "runner": {
                 "const": "command"

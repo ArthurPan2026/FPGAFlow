@@ -9,6 +9,56 @@ from fpga_flow import knowledge
 
 
 class KnowledgeTests(unittest.TestCase):
+    def test_independent_timebase_and_request_collisions(self):
+        timing = knowledge.query("show", "TIME-002")["item"]
+        for term in ("独立参考时钟", "实际完成量", "丢弃量", "超出余量", "最长连续缺口"):
+            self.assertIn(term, timing["check"])
+        for term in ("消费端暂停", "实时输入"):
+            self.assertIn(term, timing["boundary"])
+        for term in ("音频播放", "周期采样"):
+            self.assertIn(term, timing["when"])
+        hits = knowledge.query("search", "服务缺口")["items"]
+        self.assertIn("TIME-002", {entry["id"] for entry in hits})
+        transactions = knowledge.query("show", "TXN-002")["item"]
+        for term in ("同拍到达", "延后一拍", "地址保持", "排队次序"):
+            self.assertIn(term, transactions["check"])
+
+    def test_storage_units_and_latency_are_discoverable(self):
+        for key, term in (("MEM-001", "地址换算"), ("TEST-006", "外设响应延迟")):
+            self.assertEqual(knowledge.query("show", key)["origin"], "bundled")
+            results = knowledge.query("search", term)["items"]
+            self.assertIn(key, {row["id"] for row in results})
+            self.assertIn("verification", knowledge.query("show", key)["item"]["features"])
+
+    def test_shared_memory_completion_distinguishes_stale_data(self):
+        hits = knowledge.query("search", "提交标记")["items"]
+        self.assertIn("MEM-002", {item["id"] for item in hits})
+        guide = knowledge.query("show", "MEM-002")["item"]
+        self.assertTrue({"memory", "firmware", "dma"} <= set(guide["features"]))
+        for term in ("缓存行", "写响应", "载荷", "迟到写入", "隔离缓冲区"):
+            self.assertIn(term, guide["check"])
+        for term in ("硬件一致性", "完成队列", "并发"):
+            self.assertIn(term, guide["boundary"])
+
+    def test_storage_ownership_keeps_source_ack_and_commit_separate(self):
+        hits = knowledge.query("search", "持久化目标")["items"]
+        self.assertIn("MEM-003", {item["id"] for item in hits})
+        entry = knowledge.query("show", "MEM-003")["item"]
+        self.assertIn("通道和代次", entry["principle"])
+        for term in ("首次覆盖", "重叠通道", "短写", "后台重试", "退出"):
+            self.assertIn(term, entry["check"])
+        self.assertIn("独立且不重叠", entry["boundary"])
+
+    def test_local_routing_guidance_requires_whole_design_signoff(self):
+        hits = knowledge.query("search", "局部布线")["items"]
+        self.assertIn("PPA-003", {item["id"] for item in hits})
+        guide = knowledge.query("show", "PPA-003")["item"]
+        self.assertEqual(guide["stage"], "implementation")
+        for term in ("检查点摘要", "原约束", "全网连通", "建立与保持", "退回基线"):
+            self.assertIn(term, guide["check"])
+        self.assertIn("固定资源", guide["check"])
+        self.assertIn("原语", guide["boundary"])
+
     def setUp(self):
         state = tempfile.TemporaryDirectory()
         self.addCleanup(state.cleanup)
@@ -54,6 +104,28 @@ boundary = "Model cancellations separately."
         with self.assertRaises(ValueError):
             knowledge.contribute(path, apply=True, replace=saved["sha256"])
         self.assertEqual(knowledge.query("audit")["local_count"], 1)
+
+    def test_feedback_is_distinct_from_state_changes(self):
+        item = knowledge.query("show", "TEST-005")["item"]
+        for term in ("相同值", "上下限", "计时回绕", "错峰", "持久化"):
+            self.assertIn(term, item["check"])
+        self.assertIn("写一清零", item["boundary"])
+
+    def test_transport_and_polling_boundaries(self):
+        burst = knowledge.query("show", "TEST-004")["item"]
+        self.assertIn("最长编号", burst["check"])
+        self.assertIn("低水位恢复", burst["check"])
+        self.assertIn("连接代次", burst["check"])
+        self.assertIn("短脉冲", burst["boundary"])
+        self.assertIn("流控", burst["boundary"])
+        cache = knowledge.query("show", "BUILD-002")["item"]
+        self.assertIn("嵌套配置", cache["check"])
+        self.assertIn("固化", cache["boundary"])
+        polling = knowledge.query("show", "TEST-003")["item"]
+        self.assertIn("原截止时间", polling["check"])
+        self.assertIn("不可自动重发", polling["boundary"])
+        self.assertIn("错误事务号", polling["check"])
+        self.assertIn("协商失败", polling["boundary"])
 
     def test_case_catalog(self):
         result = knowledge.query("audit")

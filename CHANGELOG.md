@@ -2,6 +2,16 @@
 
 **English** · [简体中文](CHANGELOG.zh-CN.md)
 
+## 2.0.0
+
+Added the project brief, cross-entry implementation limits, checked multi-file projections, synchronous RAM diagnostics, timing path groups, XC7 BRAM placement counts and equal-budget search replay. The [architecture walkthrough](docs/walkthrough.md) includes an offline example and distribution checks.
+
+Added bounded resource tradeoffs, advisory Pareto fronts, shared fast-plan budgets for sibling projects, packing metrics and design-review diagnostics. Fixed a Windows snapshot timestamp mismatch. Optimization bundles use audit format 2 and retain replay of historical policies.
+
+This build integrates five development milestones. Projects now declare reviewed tool actions. Simulation, formal proofs, OOC measurement and local delivery have distinct evidence. Added staged recovery, independent timing review, constrained RTL transformations, cross-design evaluation and offline-verifiable optimization bundles. See the [optimization guide](docs/optimization.md).
+
+Regenerate fast plans in schema 4. Independent diagnostics, shared execution budgets, proof outcome classification, comparable scenarios and offline decision review are available. Vivado sessions may be fused explicitly while retaining stage receipts. Prior experiments and archived checkpoints remain historical evidence. See [verification and delivery](docs/optimization.md).
+
 ## 1.5.0
 
 The catalog is maintained by FPGAFlow. Starter projects and IP deliveries include license and attribution files for the FPGAFlow materials they contain.

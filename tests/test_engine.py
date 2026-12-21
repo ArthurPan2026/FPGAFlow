@@ -340,6 +340,39 @@ class EngineIntegrationTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "FLOW-DEPENDENCY-STALE")
         self.assertFalse((self.root / "out/audio").exists())
 
+    def test_reuse_guard_preflights_dependencies_and_blocks_drift(self) -> None:
+        engine = self._engine({
+            "hardware": _count_stage("out/hardware.bit"),
+            "app": _count_stage("out/app.elf", "out/app.count", needs=["hardware"]),
+        })
+        for options, expected in [
+            ({"reuse_only": ["hardware"]}, "FLOW-REUSE-REQUIRED"),
+            ({"reuse_only": ["typo"]}, "FLOW-REUSE-SCOPE"),
+            ({"reuse_only": ["hardware"], "force": True}, "FLOW-REUSE-SCOPE"),
+        ]:
+            with patch.object(engine, "_dispatch") as dispatch, self.assertRaises(FlowError) as error:
+                engine.build("app", with_deps=True, **options)
+            self.assertEqual(error.exception.code, expected)
+            dispatch.assert_not_called()
+        engine.build("hardware")
+        result = engine.build("app", with_deps=True, reuse_only=["hardware"])
+        self.assertTrue(result["stages"][0]["cache_hit"])
+        self.assertFalse(result["stages"][1]["cache_hit"])
+        (self.root / "out/hardware.bit").write_text("different")
+        with patch.object(engine, "_dispatch") as dispatch, self.assertRaises(FlowError) as error:
+            engine.build("app", with_deps=True, reuse_only=["hardware"])
+        self.assertEqual(error.exception.code, "FLOW-REUSE-REQUIRED")
+        dispatch.assert_not_called()
+
+    def test_reuse_guard_checks_live_probe_before_dispatch(self) -> None:
+        engine = self._engine({"hardware": _count_stage("out/hardware.bit")})
+        engine.build("hardware")
+        with patch.object(engine, "_probe_stage_toolchains", return_value=({"tool": "new"}, {})), \
+                patch.object(engine, "_dispatch") as dispatch, self.assertRaises(FlowError) as error:
+            engine.build("hardware", reuse_only=["hardware"])
+        self.assertEqual(error.exception.code, "FLOW-REUSE-REQUIRED")
+        dispatch.assert_not_called()
+
     def test_plan_is_read_only_and_launches_no_stage_or_toolchain_commands(self) -> None:
         engine = self._engine({"hardware": _count_stage("out/hardware.bit")})
         result = engine.plan(target="zybo")
@@ -375,7 +408,9 @@ class EngineIntegrationTests(unittest.TestCase):
         first_run_id = first["stages"][0]["run_id"]
         first_run_dir = engine.store.run_path(first_run_id).parent
         self.assertEqual(json.loads((first_run_dir / "run.json").read_text(encoding="utf-8"))["run_id"], first_run_id)
-        self.assertEqual(engine.store.read_run_record(first_run_id)["fpga_flow_version"], "1.5.0")
+        from fpga_flow import __version__
+        self.assertEqual(engine.store.read_run_record(first_run_id)["fpga_flow_version"], __version__)
+        self.assertEqual(__version__, "2.0.0")
         self.assertEqual(json.loads((first_run_dir / "command.json").read_text(encoding="utf-8"))["argv"][0], sys.executable)
         self.assertEqual((self.root / "out/counter.txt").read_text(encoding="utf-8"), "1")
         second = engine.build("hardware")
@@ -642,6 +677,78 @@ class EngineIntegrationTests(unittest.TestCase):
         result = engine.build("hardware")
         self.assertFalse(result["stages"][0]["cache_hit"])
         self.assertEqual((self.root / "out/hardware-count.txt").read_text(encoding="utf-8"), "2")
+
+    def test_unified_nested_transport_and_verified_cache_explanation(self) -> None:
+        import os
+        from fpga_flow.providers.amd import ZynqJTAGProvider
+        _write_profile(self.root, {"hardware": _count_stage("out/top.bit")})
+        manifest = self.root / "fpga-project.toml"
+        text = f'''schema_version = 2
+[project]
+id = "cache-test"
+name = "Nested transport"
+[workflow.flow]
+default_target = "board"
+[workflow.targets.board]
+part = "device-a"
+[workflow.targets.board.uart]
+baudrate = 115200
+[workflow.targets.board.jtag]
+chain = 2
+[workflow.toolchains.xsdb]
+command = [{_quote(sys.executable)}]
+version_args = ["--version"]
+[workflow.stages.hardware]
+kind = "build"
+inputs = ["src/design.txt", "tools/fake_stage.py"]
+outputs = ["out/top.bit", "out/counter.txt"]
+command = [{_quote(sys.executable)}, "tools/fake_stage.py", "count", "{{root}}/out/top.bit", "{{root}}/out/counter.txt"]
+[workflow.stages.deploy_jtag]
+kind = "deploy"
+runner = "amd.zynq.jtag"
+needs = ["hardware"]
+target = "board"
+toolchains = ["xsdb"]
+[workflow.stages.deploy_jtag.options]
+ps_target_pattern = "ps"
+cpu_target_pattern = "cpu"
+pl_target_pattern = "pl"
+'''
+        manifest.write_text(text, encoding="utf-8")
+        local = self.root / "fpga-flow.local.toml"
+        local.write_text('[targets.board]\nhw_server_url="tcp:localhost:3121"\n'
+                         '[targets.board.uart]\nport="test-port"\n[targets.board.jtag]\nchain=3\n')
+        def engine():
+            return FlowEngine(load_profile(manifest), providers={"amd.zynq.jtag": ZynqJTAGProvider()})
+
+        with patch.dict(os.environ, {"XDG_STATE_HOME": str(self.root / "state"), "FPGA_FLOW_LOCAL_CONFIG": ""}):
+            initial = engine()
+            plan = initial.plan(stage="deploy_jtag")
+            self.assertEqual(plan["stages"][-1]["missing_target_options"], ["hw_server_url"])
+            self.assertTrue(plan["local_config"]["adjacent_ignored"])
+            self.assertFalse(plan["commands_launched"])
+            with self.assertRaisesRegex(FlowError, "hw_server_url"):
+                initial.deploy("board", stage_name="deploy_jtag")
+            self.assertFalse((self.root / "out/counter.txt").exists())
+            initial.build("hardware")
+            os.environ["FPGA_FLOW_LOCAL_CONFIG"] = local.name
+            changed = engine()
+            self.assertEqual(changed.profile.targets["board"]["uart"]["port"], "test-port")
+            self.assertNotIn("port", changed.profile.project_descriptor.board["uart"])
+            self.assertEqual(changed.profile.project_descriptor.workflow["targets"]["board"]["jtag"]["chain"], 2)
+            self.assertEqual(changed.plan(stage="deploy_jtag")["stages"][-1]["action"], "deploy")
+            self.assertTrue(changed.build("hardware")["stages"][0]["cache_hit"])
+            self.assertEqual((self.root / "out/counter.txt").read_text(), "1")
+            manifest.write_text(text.replace("115200", "9600"), encoding="utf-8")
+            self.assertEqual(engine().plan(stage="hardware")["stages"][0]["action"], "cache-hit")
+            manifest.write_text(text.replace("device-a", "device-b"), encoding="utf-8")
+            row = engine().plan(stage="hardware")["stages"][0]
+            self.assertEqual(row["action"], "run")
+            self.assertIn("目标配置", row["detail"])
+            self.assertNotIn("test-port", row["detail"])
+            manifest.write_text(text, encoding="utf-8")
+            (self.root / "src/design.txt").write_text("new RTL")
+            self.assertIn("输入文件", engine().plan(stage="hardware")["stages"][0]["detail"])
 
     def test_uart_profile_changes_do_not_invalidate_pl_but_hardware_identity_does(self) -> None:
         hardware = _count_stage("out/hardware.bit", "out/hardware-count.txt")

@@ -89,11 +89,179 @@ def build_parser() -> argparse.ArgumentParser:
         sub.add_argument("--suite", help="限定到一个验证套件")
         if name == "doctor":
             mutating(sub)
+        if name == "plan":
+            sub.add_argument("--producer", help="工作区上游工程 ID，仅读取影响")
+            sub.add_argument("--change-kind", choices=("hardware","driver","interface","packaging"))
+
+    review = subparsers.add_parser("design-review",help="离线检查事务、位宽、实验预算或 Vivado 资源报告")
+    review.add_argument("kind",choices=("stream","width","budget","packing","memory","search"))
+    review.add_argument("input",type=Path)
+    review.add_argument("--json",dest="json_output",action="store_true",default=argparse.SUPPRESS)
+    device = subparsers.add_parser("state-review",help="离线核对测试前后设备状态清单，不访问硬件")
+    device.add_argument("inventory", type=Path)
+    device.add_argument("--json", dest="json_output", action="store_true", default=argparse.SUPPRESS)
+
+    sim = subparsers.add_parser("sim", help="按工程语义约束规划、运行、比较或重放仿真")
+    common(sim)
+    sim.add_argument("operation", choices=("providers", "plan", "run", "benchmark", "compare", "replay", "history"))
+    sim.add_argument("--suite")
+    sim.add_argument("--manifest", default="simulation.json")
+    sim.add_argument("--backend", default="auto")
+    sim.add_argument("--seed", action="append", type=int, dest="seeds")
+    sim.add_argument("--jobs", type=int, default=1)
+    sim.add_argument("--memory-mib", dest="memory", type=int, default=4096)
+    sim.add_argument("--repeat", type=int, default=1)
+    sim.add_argument("--run-id")
+    sim.add_argument("--fresh", action="store_true")
+    sim.add_argument("--mode", choices=("fast", "full"), default="fast")
+    sim.add_argument("--limit", type=int, default=20)
+
+    physical = subparsers.add_parser("physical", help="显式索引可信的 DCP 或查询已有物理分析")
+    common(physical)
+    operations = physical.add_subparsers(dest="physical_view", required=True)
+    index = operations.add_parser("index", help="在临时目录内打开 DCP，绝不启动综合或实现")
+    common(index)
+    index.add_argument("--checkpoint", required=True, help="工程相对路径，或恢复状态中的槽名")
+    index.add_argument("--state", help="含 SHA-256 的恢复状态 JSON 的工程相对路径")
+    index.add_argument("--sha256", help="直接传入 DCP 路径时必填")
+    index.add_argument("--part")
+    index.add_argument("--top")
+    index.add_argument("--provider", choices=("vivado", "rapidwright"), default="vivado")
+    from .physical import VIEWS
+    for view in (*VIEWS, "list", "risk", "leaves", "capacity", "trace", "closure"):
+        query = operations.add_parser(view)
+        common(query)
+        query.add_argument("--id", required=view != "list", dest="index_id")
+        if view == "compare":
+            query.add_argument("--other-id", required=True)
+        if view in ("list", "regions", "closure"):
+            query.add_argument("--limit", type=int, default=12)
+        if view in ("capacity", "trace"):
+            query.add_argument("--stage", default="hardware")
+            query.add_argument("--run-id")
+            query.add_argument("--source", dest="rtl_source")
+            query.add_argument("--line", type=int)
+        if view in ("hierarchy", "memory", "cells", "fanout", "leaves", "capacity", "trace"):
+            query.add_argument("--prefix", default="")
+            query.add_argument("--limit", type=int, default=12)
+        if view == "hierarchy":
+            query.add_argument("--depth", type=int, default=2)
+            query.add_argument("--sort", default="bram")
+
+    impact = subparsers.add_parser("impact", help="只读比较阶段输入身份，追踪 RTL 引用和验证范围")
+    common(impact)
+    impact.add_argument("--stage", required=True)
+    impact.add_argument("--target")
+    impact.add_argument("--run-id", help="同阶段和目标的成功基线，默认最近成功记录")
+    impact.add_argument("--changed", action="append", default=[], metavar="PATH",
+                        help="限定关注路径，可重复指定，独立于实测输入差异")
+    impact.add_argument("--checks", action="store_true", help="核对相关测试套件的前置阶段和缓存")
+    impact.add_argument("--timing", action="store_true", help="核验历史时序报告并提示同名层级")
+    advice = subparsers.add_parser("advise", help="只读检查缓存、历史耗时和最近失败")
+    common(advice)
+    advice.add_argument("--stage", required=True)
+    advice.add_argument("--target")
+    advice.add_argument("--limit", type=int, default=100)
+    advice.add_argument("--inspect-logs", action="store_true", help="按记录摘要核验并分析历史日志")
+    offline = subparsers.add_parser("verify-optimization", help="离线核验优化包与单独保留的收据摘要")
+    offline.add_argument("directory", type=Path)
+    offline.add_argument("--receipt-sha256", required=True)
+    offline.add_argument("--level", choices=("integrity", "decision", "behavior"), default="integrity")
+    offline.add_argument("--evidence-root", type=Path)
+    offline.add_argument("--json", dest="json_output", action="store_true")
+    goal = subparsers.add_parser("optimize", help="按工程目标验证候选并导出本地变更包")
+    common(goal)
+    goal.add_argument("operation", choices=("plan", "run", "show", "verify", "recommend"))
+    goal.add_argument("--manifest", default="optimization.json")
+    goal.add_argument("--plan-id")
+    goal.add_argument("--budget-seconds", type=int)
+    goal.add_argument("--max-implementations", type=int)
+    goal.add_argument("--approval-id")
+
+    transfer = subparsers.add_parser("transfer", help="经验导出、跨设计回测和优先级推荐")
+    common(transfer)
+    transfer.add_argument("--manifest", default="transfer.json")
+    transfer.add_argument("--mode", choices=("recommend","export","backtest"), default="recommend")
+
+    transform = subparsers.add_parser("transform", help="生成并验证隔离的 RTL 结构候选")
+    common(transform)
+    transform.add_argument("operation", choices=("plan", "run", "show"))
+    transform.add_argument("--manifest", default="transforms.json")
+    transform.add_argument("--name")
+    transform.add_argument("--plan-id")
+    transform.add_argument("--seconds", type=int, default=60)
+
+    checkpoints = subparsers.add_parser("staged", help="分阶段生成或恢复独立 OOC 检查点")
+    common(checkpoints)
+    checkpoints.add_argument("--mode", choices=("plan","run"), default="plan")
+    checkpoints.add_argument("--campaign", required=True)
+    checkpoints.add_argument("--variant", required=True)
+    checkpoints.add_argument("--session", choices=("separate","fused","archive"), default="separate")
+    checkpoints.add_argument("--split-after", action="append", choices=("synth","opt","place","route"))
+    checkpoints.add_argument("--placed-sha256")
+    checkpoints.add_argument("--audit-reopen", action="store_true")
+    checkpoints.add_argument("--plan-id")
+    for flag, default in (("--start","synth"), ("--stop","report")):
+        checkpoints.add_argument(flag, choices=("synth","opt","place","route","report"), default=default)
+    for flag in ("--place","--route"):
+        checkpoints.add_argument(flag, choices=("Default","Explore"), default="Default")
+    checkpoints.add_argument("--max-implementations", type=int, choices=(0,1), default=0)
+    checkpoints.add_argument("--report-paths", type=int, default=10)
+    checkpoints.add_argument("--budget-seconds", type=int, default=600)
+
+    unit = subparsers.add_parser("source-unit",help="按给定顺序预览或校验无预处理指令的 RTL 编译单元")
+    unit.add_argument("sources",nargs="+")
+    unit.add_argument("--check")
+    unit.add_argument("--emit", action="store_true",help="将精确的合并字节输出到标准输出")
+    unit.add_argument("--json",dest="json_output",action="store_true",default=argparse.SUPPRESS)
+    candidate = subparsers.add_parser("candidate", help="只读比较候选的测试与实现证据")
+    common(candidate)
+    candidate.add_argument("--manifest", default="candidates.json")
+    candidate.add_argument("--name")
+    recheck = subparsers.add_parser("timing-recheck", help="复判分场景报告，或显式从匹配的 DCP 补报告")
+    common(recheck)
+    recheck.add_argument("--run-id", required=True)
+    recheck.add_argument("--scenario", action="append", dest="scenarios")
+    recheck.add_argument("--generate", action="store_true")
+    recheck.add_argument("--checkpoint")
+    recheck.add_argument("--dcp-sha256")
+    recheck.add_argument("--digits", type=int, default=3)
+    for margin in ("setup", "hold", "pulse"):
+        recheck.add_argument("--min-" + margin, type=float, default=0.0)
+    timing = subparsers.add_parser("timing-review", help="只读解析已有运行的 Vivado 时序汇总")
+    common(timing)
+    timing.add_argument("--run-id", required=True)
+    common(subparsers.add_parser("providers", help="发现当前环境可用的工具路径，不调用工具"))
+    syntax = subparsers.add_parser("rtl-check", help="使用 slang、GHDL 检查当前目录下指定文件的语法")
+    syntax.add_argument("files", nargs="+", type=Path)
+    syntax.add_argument("--json", action="store_true")
+    history = subparsers.add_parser("impl-history", help="查询或导入已核验的实现记录")
+    common(history)
+    history.add_argument("--stage", required=True)
+    history.add_argument("--target")
+    history.add_argument("--limit", type=int, default=100)
+    history.add_argument("--refresh", action="store_true")
+    history.add_argument("--max-attempts", type=int, choices=(1, 2), default=1)
+    study = subparsers.add_parser("study", help="对独立单时钟设计执行形式验证或有预算的 OOC 实验")
+    common(study)
+    study.add_argument("--campaign", required=True)
+    study.add_argument("--mode", choices=("show", "plan", "verify", "run"), default="show")
+    study.add_argument("--intent", choices=("verify","run"), default="verify")
+    study.add_argument("--plan-id")
+    study.add_argument("--approval-id")
+    study.add_argument("--steps", type=int, default=1)
+    study.add_argument("--patience", type=int, default=0)
+    study.add_argument("--min-trials", type=int, default=4)
+    explore = subparsers.add_parser("explore", help="从实验记录建议下一组参数，不启动构建")
+    common(explore)
+    explore.add_argument("--campaign", type=Path, required=True)
 
     build = subparsers.add_parser("build", help="运行构建阶段")
     common(build)
     mutating(build)
     build.add_argument("--stage", required=True, help="kind=build 的阶段名称")
+    build.add_argument("--reuse-only", action="append", default=[], metavar="STAGE",
+                       help="仅允许该阶段命中缓存，可重复指定。未命中时不执行构建")
     build.add_argument("--with-deps", action="store_true", help="按依赖顺序运行前置阶段")
     build.add_argument("--force", action="store_true", help="忽略有效的 build/test 阶段缓存")
     build.add_argument("--target", help="目标 profile 标识")
@@ -185,6 +353,35 @@ def build_parser() -> argparse.ArgumentParser:
     fast_plan.add_argument("--suite", action="append", default=[], help="Agent 增补一个针对性验证套件")
     fast_plan.add_argument("--rationale", help="Agent 选择这些检查的原因")
     fast_plan.add_argument("--task-id", help="关联外部任务记录")
+    fast_plan.add_argument("--goal", choices=("diagnose", "quick-validation", "compare-candidates", "regression"))
+    fast_plan.add_argument("--sim-suite", action="append", dest="sim_suites")
+    fast_plan.add_argument("--backend")
+    fast_plan.add_argument("--seed", type=int)
+    fast_plan.add_argument("--jobs", type=int)
+    fast_plan.add_argument("--memory-mib", type=int)
+    fast_plan.add_argument("--budget-seconds", type=int)
+    fast_plan.add_argument("--max-implementations", type=int, choices=(0, 1))
+    fast_plan.add_argument("--no-xsim", action="store_true", default=None)
+    fast_plan.add_argument("--proof-campaign")
+    fast_plan.add_argument("--proof-variant")
+    fast_plan.add_argument("--diagnostic-only", action="store_true", default=None)
+    brief = subparsers.add_parser("brief",help="只读汇总近期运行、共享实现预算、计划与变更影响")
+    common(brief)
+    brief.add_argument("--changed",action="append")
+    brief.add_argument("--limit",type=int,default=5)
+    brief.add_argument("--plan-id")
+    fast_plan.add_argument("--budget-id",help="项目内账户名，或 workspace.NAME 在同一父目录下的受信任工程间共享快速计划预算")
+    draft = subparsers.add_parser("capability-draft", help="只读生成待审项目动作建议，不能替代审批")
+    common(draft)
+    draft.add_argument("--stage", action="append", required=True)
+    recover = subparsers.add_parser("plan-reconcile", help="核对失联任务，只登记已确认停止的尝试")
+    common(recover)
+    recover.add_argument("--plan-id", required=True)
+    recover.add_argument("--attempt-id", required=True)
+    recover.add_argument("--confirm-stopped", action="store_true", required=True)
+    live = subparsers.add_parser("plan-status", help="读取验证计划的执行记录、当前任务和剩余预算")
+    common(live)
+    live.add_argument("--plan-id", required=True)
 
     fast_run = subparsers.add_parser("fast-run", help="重新核对输入哈希并执行快速迭代计划")
     common(fast_run)
@@ -298,7 +495,9 @@ def _human_label(value: Any) -> str:
 
 
 def _human(result: dict[str, Any], action: str) -> None:
-    if action == "plan":
+    if action in {"optimize", "transfer", "staged", "transform", "candidate", "timing-recheck", "sim", "advise", "impact", "physical", "timing-review", "providers", "explore", "study", "impl-history"}:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    elif action == "plan":
         print(f"Flow 计划：项目={result.get('project')} 目标={result.get('target') or '-'}（未启动命令）")
         for stage in result.get("stages", []):
             print(f"  阶段 {stage.get('stage')}：动作={_human_label(stage.get('action'))}，"
@@ -444,7 +643,32 @@ def _pre_engine_action(args: argparse.Namespace) -> int | None:
     as_json = bool(getattr(args, "json_output", False))
     result: dict[str, Any] | None = None
     try:
-        if action == "inspect":
+        if action == "source-unit":
+            from .source_unit import inspect,project
+            if args.emit:
+                if as_json or args.check:
+                    raise ValueError("Emit separately from JSON or check")
+                sys.stdout.buffer.write(project(Path.cwd(),args.sources)[1])
+                return 0
+            result=inspect(Path.cwd(),args.sources,args.check)
+        elif action == "design-review":
+            from .design_review import review
+            if args.input.stat().st_size > 16777216:
+                raise ValueError("Expected at most 16 MiB")
+            raw = args.input.read_text(encoding="utf-8-sig")
+            result = review(args.kind,{"report":raw} if args.kind=="packing" else json.loads(raw))
+        elif action == "state-review":
+            from .workspace_review import state_review
+            document = json.loads(args.inventory.read_text(encoding="utf-8-sig"))
+            if (not isinstance(document,dict) or not {"before","proposed","allowed"} <= document.keys()
+                    or document.keys() - {"before","proposed","allowed","restored"}):
+                raise ValueError("Expect before, proposed, allowed and optional restored")
+            result = state_review(**document)
+        elif action == "verify-optimization":
+            from .optimization import check_bundle
+            result = check_bundle(args.directory.resolve(), args.receipt_sha256,
+                                  level=args.level, evidence_root=args.evidence_root)
+        elif action == "inspect":
             from .intake import inspect_project, project_manifest_template
             from .ross_bridge import default_local_config
             result = inspect_project(args.source)
@@ -489,7 +713,10 @@ def _pre_engine_action(args: argparse.Namespace) -> int | None:
                                            getattr(args, "config", None) or "fpga-project.toml")
             run_stdio_server(path)
             return 0
-        elif action in {"fast-plan", "fast-run", "release-plan", "release-run", "task-start", "task-update", "handoff",
+        elif action == "brief":
+            from .experiment_budget import brief
+            result=brief(_runtime_engine(args),args.changed,args.limit,args.plan_id)
+        elif action in {"capability-draft", "plan-reconcile", "plan-status", "fast-plan", "fast-run", "release-plan", "release-run", "task-start", "task-update", "handoff",
                         "checkpoint-begin", "checkpoint-complete", "checkpoints", "rollback", "approve-plan",
                         "vivado-project-files"}:
             engine = _runtime_engine(args)
@@ -497,11 +724,26 @@ def _pre_engine_action(args: argparse.Namespace) -> int | None:
             if action == "vivado-project-files":
                 from .vivado_inventory import inspect_vivado_project
                 result = inspect_vivado_project(engine, args.xpr, used_in=args.used_in)
+            elif action == "capability-draft":
+                from .decision import capability_draft
+                result = capability_draft(engine, args.stage)
+            elif action == "plan-reconcile":
+                from .iteration import load_plan
+                from .execution_book import reconcile
+                result = reconcile(engine, load_plan(state_dir, args.plan_id), args.attempt_id,
+                                   confirmed=args.confirm_stopped)
+            elif action == "plan-status":
+                from .decision_run import inspect
+                result = inspect(engine, args.plan_id)
             elif action == "fast-plan":
                 from .iteration import plan_iteration
                 result = plan_iteration(engine, changed_paths=args.changed or None,
                     base_revision=args.base_revision, additional_stages=args.stage,
-                    additional_suites=args.suite, rationale=args.rationale, task_id=args.task_id)
+                    additional_suites=args.suite, rationale=args.rationale, task_id=args.task_id,
+                    goal=args.goal, limits={k: getattr(args, k) for k in
+                    ("sim_suites", "backend", "seed", "jobs", "memory_mib", "budget_seconds",
+                     "max_implementations", "no_xsim", "proof_campaign", "proof_variant", "diagnostic_only", "budget_id")
+                    if getattr(args, k) is not None})
             elif action == "fast-run":
                 from .iteration import execute_iteration_plan
                 result = execute_iteration_plan(engine, args.plan_id, approval_id=args.approval_id,
@@ -581,7 +823,7 @@ def _pre_engine_action(args: argparse.Namespace) -> int | None:
         print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
     return 1 if result.get("status") in {
         "failed", "error", "needs-mapping", "needs-agent-plan", "needs-fast-gate",
-        "needs-change-scope", "needs-release-configuration", "blocked", "conflict",
+        "needs-change-scope", "needs-release-configuration", "blocked", "conflict", "incomplete", "running",
     } else 0
 
 
@@ -613,7 +855,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             from .workspace_dag import WorkspaceDAG
             workspace = WorkspaceDAG.from_file(workspace_path)
             if args.action == "plan":
-                result = workspace.plan(pinned=args.reuse_installed)
+                if args.producer or args.change_kind:
+                    from .workspace_review import impact
+                    result = impact(workspace, args.producer, args.change_kind)
+                else:
+                    result = workspace.plan(pinned=args.reuse_installed)
             elif args.action == "status":
                 result = workspace.status()
             elif args.action == "history":
@@ -629,9 +875,27 @@ def main(argv: Sequence[str] | None = None) -> int:
                        "error": str(exc)}
             print(json.dumps(failure, ensure_ascii=False, sort_keys=True))
             return 1
+    if args.action in {"providers", "explore", "rtl-check"}:
+        try:
+            if args.action == "rtl-check":
+                from .rtl_check import rtl_check
+                result = rtl_check(args.files)
+            elif args.action == "providers":
+                from .advisor import providers
+                result = providers()
+            else:
+                from .exploration import suggest
+                result = suggest(json.loads(args.campaign.read_text(encoding="utf-8")))
+        except (ValueError, TypeError, OSError, ImportError) as exc:
+            print(json.dumps({"status": "failed", "error": str(exc)}, ensure_ascii=False))
+            return 1
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 1 if result.get("status") == "failed" else 0
     pre_engine_result = _pre_engine_action(args)
     if pre_engine_result is not None:
         return pre_engine_result
+    if args.action == "plan" and (args.producer or args.change_kind):
+        parser.error("--producer and --change-kind need a workspace")
     if args.action == "run":
         parser.error("run 需要 --workspace <fpga-workspace.toml>")
     if args.config and args.project:
@@ -664,8 +928,102 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = engine.status(target=args.target, stage=args.stage, suite=args.suite)
         elif args.action == "resume":
             result = engine.resume(target=args.target, stage=args.stage, suite=args.suite)
+        elif args.action == "optimize" and args.operation == "recommend":
+            from .optimization import recommend
+            from .fingerprint import request_snapshot
+            with request_snapshot():
+                result = recommend(engine, args.manifest)
+        elif args.action == "optimize":
+            from .optimization import optimize
+            if args.operation != "plan" and (args.max_implementations is not None or args.budget_seconds is not None):
+                raise ValueError("Budget is pinned by the optimization plan")
+            result = optimize(engine, args.operation, manifest=args.manifest, plan_id=args.plan_id,
+                              max_implementations=args.max_implementations if args.max_implementations is not None else 0,
+                              budget_seconds=args.budget_seconds if args.budget_seconds is not None else 600,
+                              approval_id=args.approval_id, persist=True)
+        elif args.action == "transfer":
+            from .transfer import transfer
+            result = transfer(engine, args.manifest, mode=args.mode)
+        elif args.action == "transform":
+            from .transform import transform
+            if strict_mode and args.operation=="run":
+                raise ValueError("Strict projects require an approved verification workflow")
+            result = transform(engine, args.operation, manifest=args.manifest, name=args.name,
+                               plan_id=args.plan_id, seconds=args.seconds)
+        elif args.action == "staged":
+            from .staged import staged
+            result = staged(engine, args.campaign, args.variant, **{k:getattr(args,k) for k in
+                            ("mode","start","stop","place","route","report_paths","max_implementations",
+                             "budget_seconds","plan_id","session","split_after","placed_sha256","audit_reopen")})
+        elif args.action == "candidate":
+            from .candidate import review
+            from .fingerprint import request_snapshot
+            with request_snapshot():
+                result = review(engine, args.manifest, args.name)
+        elif args.action == "timing-recheck":
+            from .timing_recheck import recheck
+            if strict_mode and args.generate:
+                raise ValueError("严格模式只支持现有报告复判")
+            result = recheck(engine, args.run_id, args.scenarios, generate=args.generate,
+                             checkpoint=args.checkpoint, dcp_sha256=args.dcp_sha256,
+                             min_setup=args.min_setup, min_hold=args.min_hold,
+                             min_pulse=args.min_pulse, digits=args.digits)
+        elif args.action == "sim":
+            from .simulation import simulate
+            result = simulate(engine, args.operation, **{k: getattr(args, k) for k in
+                              ("suite", "manifest", "backend", "seeds", "jobs", "memory",
+                               "repeat", "run_id", "fresh", "limit", "mode")})
+        elif args.action == "impl-history":
+            from .impl_history import history
+            if args.refresh:
+                with engine._mutation_guard("impl-history"):
+                    result = history(engine, args.stage, args.target, args.limit, refresh=True, max_attempts=args.max_attempts)
+            else:
+                result = history(engine, args.stage, args.target, args.limit, max_attempts=args.max_attempts)
+        elif args.action == "study":
+            from .study_review import study
+            if args.mode == "show":
+                result = study(engine, args.campaign, patience=args.patience, min_trials=args.min_trials)
+            elif args.mode == "plan":
+                from .authority import study_plan
+                result = study_plan(engine, args.campaign, args.intent, args.steps, args.patience, args.min_trials)
+            elif strict_mode or args.plan_id or args.approval_id:
+                from .authority import execute_study
+                result = execute_study(engine, args.plan_id, args.approval_id,
+                    expected=dict(campaign=args.campaign, intent=args.mode, steps=args.steps,
+                                  patience=args.patience, min_trials=args.min_trials))
+            else:
+                with engine._mutation_guard("study"):
+                    result = study(engine, args.campaign, args.mode, args.steps, args.patience, args.min_trials)
+        elif args.action == "physical":
+            from .physical import index_checkpoint
+            from .physical_query import query, render_map
+            if args.physical_view == "index":
+                with engine._mutation_guard("physical-index"):
+                    result = index_checkpoint(engine, args.checkpoint, provider=args.provider, state=args.state,
+                                              sha256=args.sha256, part=args.part, top=args.top)
+            else:
+                kwargs = {k: getattr(args, k) for k in ("prefix", "limit", "depth", "sort", "other_id",
+                                                         "stage", "run_id", "rtl_source", "line")
+                          if hasattr(args, k)}
+                result = query(engine, args.index_id, args.physical_view, **kwargs)
+                if args.physical_view == "map" and not as_json:
+                    print(render_map(result))
+                    return 0
+        elif args.action == "impact":
+            from .impact import analyze_impact
+            result = analyze_impact(engine, args.stage, run_id=args.run_id, target=args.target,
+                                    changed_paths=args.changed, timing=args.timing, checks=args.checks)
+        elif args.action == "advise":
+            from .advisor import advise
+            result = advise(engine, args.stage, target=args.target, limit=args.limit,
+                            inspect_logs=args.inspect_logs)
+        elif args.action == "timing-review":
+            from .advisor import review_timing
+            result = review_timing(engine, args.run_id)
         elif args.action == "build":
             result = engine.build(args.stage, with_deps=args.with_deps, force=args.force,
+                                  reuse_only=args.reuse_only,
                                   target=args.target, allow_side_effects=args.allow_side_effects,
                                   wait_lock=args.wait_lock)
         elif args.action == "validate":
@@ -737,8 +1095,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2))
         elif args.action != "watch" or not args.follow:
             _human(result, args.action)
-        return 1 if result.get("status") == "failed" else 0
-    except (FlowError, ProfileError, ManifestError, FingerprintError, OSError, ValueError) as exc:
+        return 1 if result.get("status") in {"failed", "blocked", "conflict", "incomplete"} else 0
+    except (FlowError, ProfileError, ManifestError, FingerprintError, OSError, ValueError, ImportError) as exc:
         failure = {"status": "failed", "error_code": getattr(exc, "code", type(exc).__name__),
                    "error": str(exc)}
         if as_json:

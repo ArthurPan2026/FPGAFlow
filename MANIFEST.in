@@ -1,0 +1,7 @@
+include README.zh-CN.md CHANGELOG.md CHANGELOG.zh-CN.md AGENTS.md
+recursive-include docs *.md *.drawio *.svg *.example
+recursive-include .agents *.md
+recursive-include skills *.md
+recursive-include scripts *.py
+recursive-include examples *.py *.tcl *.json *.toml
+recursive-include tests *.py

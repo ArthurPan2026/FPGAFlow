@@ -154,22 +154,14 @@ def _string_table(value: object, where: str) -> Mapping[str, str]:
 
 
 def _load_local_overrides(
-    path: Path,
     base: dict[str, Any],
     *,
-    default_path: Path | None = None,
+    local_path: Path,
+    explicit: bool,
 ) -> tuple[Path, ...]:
     """Load host-specific executable and board transport overrides."""
-    configured = os.environ.get("FPGA_FLOW_LOCAL_CONFIG")
-    local_path = (
-        Path(configured).expanduser()
-        if configured
-        else default_path or path.with_name("fpga-flow.local.toml")
-    )
-    if not local_path.is_absolute():
-        local_path = path.parent / local_path
     if not local_path.is_file():
-        if configured:
+        if explicit:
             raise ProfileError(f"本地覆盖配置不存在：{local_path.resolve()}")
         defaults = [Path("/tools/AMDDesignTools")] if Path("/tools/AMDDesignTools").is_dir() else []
         return tuple(defaults)
@@ -264,7 +256,12 @@ def load_profile(config_path: str | Path) -> FlowConfig:
         local_config = default_local_config()
     else:
         local_config = path.with_name("fpga-flow.local.toml")
-    toolchain_roots = _load_local_overrides(path, raw, default_path=local_config)
+    configured = os.environ.get("FPGA_FLOW_LOCAL_CONFIG")
+    selected_config = Path(configured).expanduser() if configured else local_config
+    if not selected_config.is_absolute():
+        selected_config = path.parent / selected_config
+    adjacent_config = path.with_name("fpga-flow.local.toml")
+    toolchain_roots = _load_local_overrides(raw, local_path=selected_config, explicit=bool(configured))
 
     extras = sorted(set(raw) - _TOP_KEYS)
     if extras:
@@ -439,6 +436,8 @@ def load_profile(config_path: str | Path) -> FlowConfig:
         else:
             command = () if command_value is None else _argv(command_value, f"stages.{name}.command")
         options = MappingProxyType(dict(_table(definition.get("options", {}), f"stages.{name}.options")))
+        if runner == "amd.uart.commands" and options.get("protocol", "console") not in ("console", "transaction-v1"):
+            raise ProfileError(f"stages.{name}.options.protocol 必须是 console 或 transaction-v1")
         cwd = _relative_path(definition.get("cwd", "."), f"stages.{name}.cwd", root,
                              allow_glob=False, allow_dot=True)
         toolchain_names = _strings(definition.get("toolchains", []), f"stages.{name}.toolchains")
@@ -523,6 +522,11 @@ def load_profile(config_path: str | Path) -> FlowConfig:
         external_dependencies=MappingProxyType(external_dependencies),
         state_dir=default_state_dir(project_descriptor) if project_descriptor else None,
         toolchain_roots=toolchain_roots,
+        local_config_source="FPGA_FLOW_LOCAL_CONFIG" if configured else (
+            "host" if project_descriptor is not None else "project"),
+        local_config_loaded=selected_config.is_file(),
+        adjacent_config_ignored=(adjacent_config.is_file() and
+                                 adjacent_config.resolve() != selected_config.resolve()),
         project_descriptor=project_descriptor,
         project_id=manifest_metadata.get("project_id") or (project_descriptor.project_id if project_descriptor else None),
         project_version=manifest_metadata.get("project_version") or (project_descriptor.project_version if project_descriptor else None),

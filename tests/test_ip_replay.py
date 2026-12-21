@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from fpga_flow.ip_replay import replay
+from fpga_flow.ip_replay import _clock_selection, _crossings, _nested_tool, replay
 
 
 class ReplayTests(unittest.TestCase):
@@ -21,7 +21,9 @@ class ReplayTests(unittest.TestCase):
                              [v["observed"] for v in case["vectors"]])
             self.assertTrue(all(v["matched"] for v in case["vectors"]))
             vectors[case["id"]] = [v["evidence"] for v in case["vectors"]]
-        self.assertEqual(["RESET-002", "AXIS-001", "TXN-002", "MODEL-001", "FORMAL-001", "MEAS-002", "PPA-002", "RELEASE-001"], list(vectors))
+        self.assertEqual(["alternate", 10], vectors["CLOCK-002"][1]["selected"][1])
+        self.assertEqual(["host", "local"], vectors["BUILD-010"][1]["resolved"])
+        self.assertEqual(2, len(vectors["CDC-004"][1]["observed"]))
         self.assertEqual(0, vectors["RESET-002"][1]["effective_level"])
         self.assertEqual([False, False, True], vectors["AXIS-001"][0]["frame_errors"])
         self.assertEqual([True, False, True], vectors["AXIS-001"][1]["frame_errors"])
@@ -33,6 +35,19 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(0, vectors["MEAS-002"][1]["reported_delta"])
         self.assertEqual("baseline_cell", vectors["PPA-002"][1]["found"])
         self.assertNotEqual(vectors["RELEASE-001"][1]["planned_sha256"], vectors["RELEASE-001"][1]["observed_sha256"])
+
+    def test_stage_identity_and_endpoint_mutations(self):
+        roots = [["one", 8], ["two", 12]]
+        for stages in ([[roots, 1, 0]], [[roots, 1, 0], [roots, 1, 1]],
+                       [[roots, 1, 0], [[["one", 8], ["two", 16]], 1, 0]]):
+            self.assertEqual("reject", _clock_selection(expected=roots[1], stages=stages)[0])
+        path = ["a", "b", "source", "stage_zero", 3, "max_delay"]
+        for index, value in enumerate(["b", "a", "other", "stage_one", 2, "false_path"]):
+            wrong = path.copy()
+            wrong[index] = value
+            self.assertEqual("reject", _crossings(required=[path], observed=[wrong])[0])
+        self.assertEqual("reject", _nested_tool(expected_child=["wrapper", "local"],
+                                                actual_child=["wrapper", "shadow"])[0])
 
     def test_regressed_checker_blocks_replay(self):
         for broken in (

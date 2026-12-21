@@ -84,3 +84,6 @@ class FlowConfig:
     iteration_policy: Mapping[str, Any] = field(default_factory=dict)
     release_policy: Mapping[str, Any] = field(default_factory=dict)
     delivery_policy: Mapping[str, Any] = field(default_factory=dict)
+    local_config_source: str | None = None
+    local_config_loaded: bool = False
+    adjacent_config_ignored: bool = False

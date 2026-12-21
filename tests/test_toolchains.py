@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 import sys
 
@@ -61,7 +63,8 @@ class ToolchainProbeTests(unittest.TestCase):
             executable.parent.mkdir(parents=True)
             executable.write_text("#!/bin/sh\nprintf 'Vivado v2025.2.1\\n'\n", encoding="utf-8")
             executable.chmod(0o755)
-            resolved = discover_toolchain_executable("vivado", "vivado", [root], "2025.2.1")
+            with patch.dict(os.environ, {"PATH": temp}):
+                resolved = discover_toolchain_executable("vivado", "vivado", [root], "2025.2.1")
             self.assertIsNotNone(resolved)
             self.assertTrue(Path(resolved).samefile(executable))
 
