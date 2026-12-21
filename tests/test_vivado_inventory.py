@@ -13,6 +13,20 @@ from fpga_flow.vivado_inventory import inspect_vivado_project, VivadoInventoryEr
 
 
 class VivadoInventoryTests(unittest.TestCase):
+    def test_path_only_toolchain(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary).resolve()
+            (root/"demo.xpr").touch()
+            profile=SimpleNamespace(root=root,output_dir=root/"build",state_dir=root/"state",
+                                    toolchain_roots=(),toolchains={})
+            with patch("fpga_flow.vivado_inventory.discover_toolchain_executable",return_value="vivado"), \
+                 patch("fpga_flow.vivado_inventory.probe_toolchain",
+                       return_value=SimpleNamespace(ok=False,detail="probe deliberately failed")) as probe:
+                result=inspect_vivado_project(SimpleNamespace(profile=profile),"demo.xpr")
+                self.assertEqual(result["status"],"failed")
+                self.assertEqual(probe.call_args.args[2],("-version",))
+
     def test_fixed_read_only_query_reports_compile_order_and_hashes_only_local_files(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / 'project'

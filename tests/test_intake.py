@@ -17,6 +17,20 @@ from fpga_flow.intake import (
 
 
 class IntakeTests(unittest.TestCase):
+    def test_ip_repository_identifies_declaring_xpr(self):
+        from hashlib import sha256
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            xpr = root / "audit.xpr"
+            xpr.write_text('<Project><Configuration><Option Name="IPRepoPath" '
+                           'Val="$PPRDIR/ip"/></Configuration></Project>')
+            (root / "ip").mkdir()
+            (root / "ip/component.xml").write_text("<component/>")
+            entry, = inspect_project(root)["summary"]["ip_repositories"]
+            self.assertEqual(entry["source"], "audit.xpr")
+            self.assertEqual(entry["sha256"], sha256(xpr.read_bytes()).hexdigest())
+            self.assertEqual(entry["parser"], "xpr_ip_repository_path_scan")
+
     def test_directory_intake_keeps_project_and_parent_git_roots_distinct(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             parent = Path(temporary)

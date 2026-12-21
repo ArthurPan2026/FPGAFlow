@@ -357,9 +357,13 @@ def create_server(config_path: str | Path):
             from .optimization import optimize
             result = optimize(engine, "run", plan_id=plan_id, approval_id=approval_id)
         elif mode == "fast":
-            from .iteration import execute_iteration_plan
-            result = execute_iteration_plan(engine, plan_id, approval_id=approval_id,
-                                            allow_side_effects=allow_side_effects)
+            from .iteration import PlanBlocked, execute_iteration_plan
+            try:
+                result = execute_iteration_plan(engine, plan_id, approval_id=approval_id,
+                                                allow_side_effects=allow_side_effects)
+            except PlanBlocked as exc:
+                result = {"status": "blocked", "plan_id": plan_id, "blockers": exc.blockers,
+                          "commands_launched": False}
         elif mode == "release":
             from .release_v1 import execute_release_plan
             result = execute_release_plan(engine, plan_id, approval_id=approval_id,

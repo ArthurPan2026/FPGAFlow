@@ -178,6 +178,8 @@ class ScaffoldTests(unittest.TestCase):
         for key, before, after in (("checks", "no_clock (0)", "no_clock (1)"),
                                    ("route_status", "routable nets.. : 12", "routable nets.. : 13"),
                                    ("timing", "0 0 3", "0 1 3"),
+                                   ("timing", "0.1 0 0 3", "-0.1 0 0 3"),
+                                   ("timing", "0.1 0 0 3", "inf 0 0 3"),
                                    ("cdc", "wrst_rd", "unexpected"), ("cdc", "Info", "Critical"),
                                    ("skew", "(MET)", "(VIOLATED)")):
             with self.subTest(report=key, fault=after):

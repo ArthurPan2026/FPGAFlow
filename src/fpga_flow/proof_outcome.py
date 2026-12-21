@@ -26,6 +26,10 @@ def simulation_failure(root, row):
 
 def classify_proof(root, result):
     """An unconfirmed failure never disqualifies a competing design."""
+    if (not isinstance(result,dict) or not isinstance(result.get("steps",[]),list)
+            or any(not isinstance(s,dict) or not isinstance(s.get("step"),str)
+                   for s in result.get("steps",[]))):
+        return dict(status="conflict",conclusive=False,reason="malformed-proof-steps")
     steps = result.get("steps", [])
     step = result.get("step", steps[-1]["step"] if steps else None)
     code = next((s.get("exit") for s in steps if s.get("step") == step), None)
@@ -56,7 +60,8 @@ def classify_proof(root, result):
                 return outcome("conflict","inconsistent-success")
             assertions = next(s.get("assertions",0) for s in steps if s["step"] == "prove")
             covers = next(s.get("covers",0) for s in steps if s["step"] == "cover")
-            if not assertions or not covers or "Successfully proved designs equivalent" not in log:
+            if (any(type(n) is not int or n<=0 for n in (assertions,covers))
+                    or "Successfully proved designs equivalent" not in log):
                 return outcome("incomplete","insufficient-properties-or-coverage")
             return outcome("passed","verified-steps",assertions=assertions,covers=covers)
         if step == "cover":

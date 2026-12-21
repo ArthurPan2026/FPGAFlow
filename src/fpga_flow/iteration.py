@@ -21,6 +21,14 @@ class IterationError(ValueError):
     """Fast iteration plan is invalid or stale."""
 
 
+class PlanBlocked(IterationError):
+    """Rejected before entering the execution path."""
+
+    def __init__(self, blockers):
+        self.blockers = blockers
+        super().__init__(f"Plan not ready: {blockers}")
+
+
 def _atomic_json(path: Path, data: Mapping[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     write_json(path, data, allow_nan=True)

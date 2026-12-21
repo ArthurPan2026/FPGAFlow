@@ -120,7 +120,10 @@ def _accept(reference, candidate, goal):
     for metrics in (reference,candidate):
         if any(type(metrics.get(k)) not in (int,float) or not math.isfinite(metrics[k]) for k in DIRECTIONS):
             return False
-        if any(metrics[k]<0 for k in ("wns_ns","whs_ns","wpws_ns")):
+        if any(metrics[k]<0 for k in DIRECTIONS):
+            return False
+        if any(k in metrics and (type(metrics[k]) not in (int,float) or metrics[k]!=0)
+               for k in ("tns_ns","ths_ns","tpws_ns")):
             return False
         if any(metrics.get(k)!=0 for k in ("setup_failing","hold_failing","pulse_failing")):
             return False
@@ -284,11 +287,15 @@ def check_bundle(folder, receipt_sha256, level="integrity", evidence_root=None):
     receipt=_safe_relative(path,"receipt.json",must_exist=True)
     _require(sha256_file(receipt)==receipt_sha256, "Delivery receipt changed")
     info=json.loads(receipt.read_text(encoding="utf-8"))
+    _require(isinstance(info,dict) and isinstance(info.get("files"),dict)
+             and isinstance(info.get("plan_id"),str),"Malformed delivery receipt")
     contents=_snapshot(path)
     contents.pop("receipt.json",None)
     _require(contents==info["files"] and {"plan.json","decision.json","evidence.json"}<=contents.keys(),
              "Delivery payload changed")
     decision=json.loads((path/"decision.json").read_text(encoding="utf-8"))
+    _require(isinstance(decision,dict) and "selected" in decision and
+             decision.get("plan_id",info["plan_id"])==info["plan_id"],"Malformed or mismatched decision")
     _require(level in ("integrity","decision","behavior"), "Unknown verification level")
     if level != "integrity":
         from .delivery_audit import audit

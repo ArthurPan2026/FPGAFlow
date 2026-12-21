@@ -131,6 +131,10 @@ Install the `optimization` extra in a separate environment, then run `fpga-flow 
 
 ## Inventory and migration
 
+For a blocked fast plan, MCP `execute_plan` returns `status=blocked`, the plan ID, `blockers` and `commands_launched=false`. Resolve the blockers and plan again before execution.
+
+`migrate-hardware` imports historical evidence for a standalone hardware stage with local inputs. Review the target, tool versions and input hashes. For changed inputs, document the new digest, reason and unchanged sources in `equivalent_inputs`. Map each output to a distinct historical file. The importer checks `qor_gate.tsv` against `timing_summary.rpt` and `drc.rpt` and rechecks inputs before recording success. Missing reports or inconsistent values block import. A successful import records provenance only. It does not run synthesis or verify a board.
+
 `inspect` reads a directory or ZIP and reports paths, hashes and missing references across XPR, BD, IP, Tcl, XDC, HLS tests, SDK/Vitis sources, XSA, HDF, ELF, bitstreams, DCP and reports. For actual compilation order, `vivado-project-files` uses fixed [get_files](https://docs.amd.com/r/2025.2-English/ug835-vivado-tcl-commands/get_files) and [open_project -read_only](https://docs.amd.com/r/2025.2-English/ug835-vivado-tcl-commands/open_project) queries.
 
 Review `manifest-preview` before `manifest-apply`, which backs up the original. Convert legacy fpga-flow.toml or schema-v1 via `migrate-config --apply`.

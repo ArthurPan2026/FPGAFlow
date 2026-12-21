@@ -613,7 +613,7 @@ def inspect_project(path: str | Path) -> dict[str, Any]:
             "source": str(source), "project_root": None if source.is_file() else str(source), "vcs": vcs,
             "summary": {"project_file_count": len(paths), "project_type": "zip" if source.is_file() else "directory",
                         "vivado_projects": xprs, "vivado_tcl": tcls, "vivado_version": version,
-                        "part": part, "board_part": board, "ip_repositories": ip_repos,
+                        "part": part, "board_part": board, "ip_repositories": enriched_ip_repos,
                         "hls_source_count": len(hls_sources), "hls_directive_count": len(hls_evidence),
                         "hls_build_configs": [item["path"] for item in hls_configs], "board_id": board_id,
                         "hls_test_sources": hls_test_sources, "test_sources": tests,

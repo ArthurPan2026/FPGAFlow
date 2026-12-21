@@ -137,6 +137,10 @@ fpga-flow rtl-check rtl/core.sv rtl/bridge.vhd
 
 ## 项目盘点与配置迁移
 
+快速计划受阻时，MCP 的 `execute_plan` 返回 `status=blocked`、计划编号、阻塞原因 `blockers` 和 `commands_launched=false`。先处理阻塞原因，再重新规划和执行。
+
+`migrate-hardware` 用于导入历史硬件证据，适用于输入均在本地的独立硬件阶段。核对目标、工具版本与输入摘要。输入发生变化时，在 `equivalent_inputs` 中说明新摘要、理由以及未变动的来源文件。每项输出须对应独立的历史文件。导入时用 `timing_summary.rpt` 和 `drc.rpt` 复核 `qor_gate.tsv`，并在记录成功前重新核验输入。报告缺失或数值矛盾会阻止导入。成功导入只说明历史证据通过上述核验，未重新综合或验证实板。
+
 `inspect` 支持目录或 ZIP 压缩包，以只读方式识别 Vivado XPR/BD/IP/Tcl/XDC、HLS 源码与测试、SDK/Vitis 源码、XSA/HDF、ELF、bitstream、DCP 与报告，记录路径、摘要与缺失引用。
 
 需要获取 Vivado 运行时编译顺序时，可通过 `vivado-project-files` 执行固定的 `open_project -read_only` 与 `get_files -compile_order` 查询（参考 [UG835 get_files](https://docs.amd.com/r/2025.2-English/ug835-vivado-tcl-commands/get_files)、[UG835 open_project](https://docs.amd.com/r/2025.2-English/ug835-vivado-tcl-commands/open_project)）。

@@ -85,7 +85,7 @@ def inspect_vivado_project(engine: FlowEngine, xpr: str | Path, *, used_in: str 
     if executable is None:
         raise VivadoInventoryError(f"Cannot resolve Vivado executable {configured!r}")
     version_executable = executable
-    version_args = (*tool.command[1:], *(tool.version_args if tool else ("-version",)))
+    version_args = (*tool.command[1:], *tool.version_args) if tool else ("-version",)
     if tool and tool.version_command:
         version_executable = discover_toolchain_executable("vivado", tool.version_command[0],
             engine.profile.toolchain_roots, expected) or tool.version_command[0]

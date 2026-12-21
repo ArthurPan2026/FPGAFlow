@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -83,6 +84,8 @@ def ooc_metrics(out, multiple):
             or any(float(summary[i]) != 0 for i in (1, 5, 9))):
         raise ValueError("Missing endpoints or timing violations")
     values = dict(zip(("wns_ns", "whs_ns", "wpws_ns"), map(float, summary[::4]), strict=True))
+    if any(not math.isfinite(v) or v < 0 for v in values.values()):
+        raise ValueError("Invalid worst timing margin")
     route_status = report("route_status")
     def nets(label):
         return int(one(r"# of " + label + r"\.+\s*:\s*(\d+)\s*:", route_status))

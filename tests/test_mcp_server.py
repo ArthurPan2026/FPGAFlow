@@ -18,6 +18,27 @@ from fpga_flow.mcp_server import create_server
 
 @unittest.skipIf(mcp is None, 'optional MCP extra is not installed')
 class McpServerTests(unittest.TestCase):
+    def test_blocked_plan_has_machine_readable_reasons(self):
+        from fpga_flow.ip_scaffold import initialize
+        from mcp import Client
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            initialize(root, "audit", "axi4-lite-peripheral", apply=True)
+            server = create_server(root / "fpga-project.toml")
+
+            async def exercise():
+                async with Client(server) as client:
+                    reply = await client.call_tool("plan", {"changed_paths": ["rtl/top.v"]})
+                    plan = json.loads(reply.content[0].text)
+                    self.assertEqual(plan["status"], "blocked")
+                    reply = await client.call_tool("execute_plan", {"plan_id": plan["plan_id"]})
+                    self.assertEqual(json.loads(reply.content[0].text), {
+                        "status": "blocked", "plan_id": plan["plan_id"],
+                        "blockers": plan["blockers"], "commands_launched": False})
+
+            asyncio.run(exercise())
+            self.assertFalse(list(root.rglob("run.json")))
+
     def test_ip_producer_read_only_tools(self):
         from fpga_flow.ip_scaffold import initialize
         from mcp import Client

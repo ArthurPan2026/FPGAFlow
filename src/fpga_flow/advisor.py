@@ -45,6 +45,9 @@ def timing_summary(lines):
             failures, count = int(failures), int(count)
             if not (isfinite(worst) and isfinite(total) and 0 <= failures <= count and count > 0):
                 raise ValueError("Incomplete timing coverage")
+            if (total>0 or (not failures and (worst<0 or total!=0))
+                    or (failures and worst>0)):
+                raise ValueError("Inconsistent timing slack and failing count")
             key = ("ns", "hs", "pws")[i]
             result.update({"w"+key+"_ns": worst, "t"+key+"_ns": total,
                            kind+"_failing": failures, kind+"_endpoints": count})

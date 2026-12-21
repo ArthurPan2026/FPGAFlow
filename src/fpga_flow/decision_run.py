@@ -16,7 +16,7 @@ from .config import topological_order
 from .decision import _read, validate_plan
 from .engine import FlowError
 from .fingerprint import sha256_json
-from .iteration import _state_dir, IterationError, load_plan
+from .iteration import _state_dir, IterationError, PlanBlocked, load_plan
 from .locking import ProjectRunLock
 
 
@@ -267,7 +267,7 @@ def _run(engine, plan, old):
 
 def execute(engine, plan, approval_id):
     if plan["status"] != "ready":
-        raise IterationError(f"Plan not ready: {plan['blockers']}")
+        raise PlanBlocked(plan["blockers"])
     pid = plan["plan_id"]
     action = _action(plan)
     try:

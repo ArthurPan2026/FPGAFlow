@@ -72,9 +72,8 @@ def _stream(reference, candidate, min_delay=0, max_delay=0):
         return dict(status=status,reason=reason,transaction=index,
                     reference_window=a[max(0,index-2):index+2],
                     candidate_window=b[max(0,index-2):index+2],**details)
-    if ea or (eb and eb[0]=="unstable-under-backpressure"):
-        return issue("invalid-reference" if ea else eb[0],len(a if ea else b),
-                     "incomplete" if ea else "failed",cycle=(ea or eb)[1])
+    if ea:
+        return issue("invalid-reference",len(a),"incomplete",cycle=ea[1])
     if not a:
         return issue("empty-reference",0,"incomplete")
     for i,((ta,x),(tb,y)) in enumerate(zip(a,b)):
@@ -82,6 +81,8 @@ def _stream(reference, candidate, min_delay=0, max_delay=0):
             return issue("payload" if x!=y else "latency",i,"failed",delay=tb-ta)
     if len(b)>len(a):
         return issue("extra",len(a),"failed")
+    if eb and eb[0]=="unstable-under-backpressure":
+        return issue(eb[0],len(b),"failed",cycle=eb[1])
     if len(b)<len(a):
         expired = len(candidate)>a[len(b)][0]+max_delay
         return issue("missing" if expired else "short-capture",len(b),"failed" if expired else "incomplete")
