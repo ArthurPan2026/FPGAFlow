@@ -147,6 +147,34 @@ def _forecast(engine, pid):
         return {}
 
 
+def admission(engine, plan, completed, seconds):
+    """Reprice serialized project stages under the lock, before any setup is launched."""
+    from .decision import dispatch_policy, capabilities, admission_cost
+    guarded = set(dispatch_policy(engine.profile).get("guard_stages", ()))
+    if not guarded:
+        return {}
+    caps = capabilities(engine.profile.root)
+    costs = {}
+    for node in plan["nodes"]:
+        name = node.get("stage")
+        if name not in guarded or node["id"] in completed or node["reuse_only"]:
+            continue
+        target = engine.profile.stages[name].target or engine.profile.default_target
+        history = [r for r in engine.store.list_runs(stage=name, limit=64) if r.get("target") == target]
+        cost, source = admission_cost(history, caps[name])
+        costs[name] = dict(seconds=cost, source=source, covers=caps[name].get("covers", []))
+    total = sum(c["seconds"] for c in costs.values())
+    if costs and not (plan["limits"].get("budget_id") or plan.get("task_id")):
+        return dict(status="incomplete", reason="Use one --budget-id or --task-id for guarded work",
+                    plan_id=plan["plan_id"], remaining_seconds=seconds, estimated_seconds=total,
+                    deferred=costs, commands_launched=False, signoff=False)
+    if total > seconds:
+        return dict(status="incomplete", reason="estimated stage time exceeds remaining budget",
+                    plan_id=plan["plan_id"], remaining_seconds=seconds, estimated_seconds=total,
+                    deferred=costs, commands_launched=False, signoff=False)
+    return {}
+
+
 def _run(engine, plan, old):
     pid = plan["plan_id"]
     args = plan["limits"]
@@ -243,7 +271,7 @@ def _run(engine, plan, old):
         validate_plan(engine, plan)
         if state["status"] == "running":
             state["status"] = "passed" if time.monotonic() <= deadline else "incomplete"
-            if plan.get("diagnostic_only") and plan.get("remaining"):
+            if plan.get("remaining"):
                 state.update(status="incomplete", diagnostic_status="passed", remaining=plan["remaining"])
     except Exception as ex:
         state.update(status="failed", reason=str(ex)[:500])
@@ -277,6 +305,10 @@ def execute(engine, plan, approval_id):
             if old.get("status") == "running":
                 return {"status":"incomplete", "reason":"Interrupted commands require owner review",
                         "plan_id":pid, "previous":old, "commands_launched":False, "signoff":False}
+            refused = admission(engine, plan, old.get("completed", []),
+                                old.get("remaining_seconds", plan["limits"]["budget_seconds"]))
+            if refused:
+                return refused
             if engine.profile.iteration_policy.get("strict_mode") or engine.profile.release_policy.get("strict_mode"):
                 from .approvals import consume_plan_approval
                 consume_plan_approval(_state_dir(engine), pid, approval_id)

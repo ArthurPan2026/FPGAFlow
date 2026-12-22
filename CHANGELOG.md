@@ -2,6 +2,14 @@
 
 **English** · [简体中文](CHANGELOG.zh-CN.md)
 
+## 2.0.1
+
+- Projects can select focused checks, budgeted stages and separately tracked builds in `verification.json`. Explicit suites, dependencies and release requirements remain in effect.
+- Share one budget across fast plans and `validate --budget-id ID`. Admission uses successful uncached timings. Work that cannot fit returns `incomplete` with deferred stages. Use `--full-reason` for deliberate direct regression.
+- MCP adds `validate_bounded`. Plans report coverage and cost sources. Regenerate fast plans after upgrading.
+
+[Agent guide](https://github.com/ArthurPan2026/FPGAFlow/blob/v2.0.1/docs/agent-workflow.md) · [中文说明](https://github.com/ArthurPan2026/FPGAFlow/blob/v2.0.1/CHANGELOG.zh-CN.md)
+
 ## 2.0.0
 
 ### Plan and execute

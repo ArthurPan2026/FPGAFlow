@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · **简体中文**
 
+## 2.0.1
+
+- 工程可通过 `verification.json` 指定定向规则、受预算约束的阶段和单独排期的构建。保留显式套件、共同依赖和发布要求。
+- `validate --budget-id ID` 与快速计划共享余额。执行前使用非缓存成功记录估算成本，预算不足时返回 `incomplete` 并列出延期项。完整回归通过 `--full-reason` 记录原因。
+- MCP 新增 `validate_bounded`。验证报告列出覆盖范围与耗时依据。升级后请重新生成快速计划。
+
 ## 2.0.0
 
 ### 规划与执行

@@ -1,4 +1,4 @@
-# FPGAFlow 2.0.0 用户手册
+# FPGAFlow 2.0.1 用户手册
 
 [English](index.md) · [中文首页](../README.zh-CN.md)
 

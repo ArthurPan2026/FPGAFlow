@@ -4,6 +4,16 @@
 
 `fpga-project.toml` defines the project boundary, board, tools, dependencies, acceptance criteria and delivery policy. A project may occupy a subdirectory of a Git repository. Run directories hold inventories, plans, logs and artifacts. Host state holds tasks, checkpoints, approvals and handoffs.
 
+## Share a verification budget
+
+Opt in with `dispatch.guard_stages` in the project’s `verification.json`. Give each guarded stage a `cold_seconds` estimate and describe its `covers`. With fewer than five successful non-cache samples the maximum observed time is used, then P90. Estimates guide admission while the ledger charges elapsed time.
+
+In quick checks, `focus_rules` suppress only advisory expansion for matching paths. Explicit requests, mandatory suites and other paths retain their requirements. `separate_builds` lists builds tracked separately in `remaining`. Release requirements stay intact.
+
+Reuse the same ID with `fast-plan` and `validate --suite NAME --budget-id ID`. The initial budget defaults to 300 seconds and accepts `--budget-seconds`. MCP clients use `validate_bounded`. Repeating an ID does not replenish it. Supply `--full-reason TEXT` for an intentional direct regression. Deployment permissions remain separate.
+
+`fpga-project.toml` defines the project boundary, board, tools, stage graph, iteration rules, gates and delivery policy. A project can occupy a subdirectory of a Git repository. Runs store inventory, plans, logs and artifacts. Local state stores tasks, checkpoints, approvals and handoffs.
+
 ## Resume an existing task
 
 Run these read-only queries from the project root. Confirm the project and board before scheduling new work.

@@ -1,4 +1,4 @@
-# FPGAFlow 2.0.0 user guide
+# FPGAFlow 2.0.1 user guide
 
 [简体中文](index.zh-CN.md) · [Home](../README.md)
 

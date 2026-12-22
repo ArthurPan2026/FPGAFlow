@@ -1,6 +1,6 @@
 # FPGAFlow
 
-**FPGA Engineering for AI Agents**　·　`V2.0.0`　·　`Python ≥ 3.15`　·　[Apache-2.0](LICENSE)
+**FPGA Engineering for AI Agents**　·　`V2.0.1`　·　`Python ≥ 3.15`　·　[Apache-2.0](LICENSE)
 
 [![CI](https://github.com/ArthurPan2026/FPGAFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/ArthurPan2026/FPGAFlow/actions/workflows/ci.yml)
 [![Documentation](https://github.com/ArthurPan2026/FPGAFlow/actions/workflows/documentation.yml/badge.svg)](https://github.com/ArthurPan2026/FPGAFlow/actions/workflows/documentation.yml)
@@ -12,6 +12,8 @@
 ![Engineers and agents share a project manifest, execution engine and verification records](docs/figures/platform.svg)
 
 [Editable overview](docs/figures/platform.drawio) · [Architecture](docs/architecture.md) · [Trace a request through the source](docs/walkthrough.md)
+
+**V2.0.1**　Share a budget across checks. Before launching costly work, FPGAFlow checks remaining time and lists deferred stages and outstanding builds. [Scheduling](docs/agent-workflow.md) · [Changes](CHANGELOG.md)
 
 ## Why FPGAFlow?
 
@@ -67,7 +69,7 @@ python examples/offline_review.py
 ```
 
 ```json
-{"version":"2.0.0","unknown":"incomplete","forwarded":"passed","budget":"blocked","required":3,"signoff":false}
+{"version":"2.0.1","unknown":"incomplete","forwarded":"passed","budget":"blocked","required":3,"signoff":false}
 ```
 
 The [example](examples/offline_review.py) checks a read and write at the same address. An unknown value consumed one cycle later leaves the check `incomplete`. Returning the newly written value satisfies the forwarding policy. The final check reduces the budget to two runs. Scheduling three implementations is therefore `blocked` as expected. The example makes no hardware signoff decision.

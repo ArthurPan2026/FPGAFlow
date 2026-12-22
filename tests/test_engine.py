@@ -410,7 +410,7 @@ class EngineIntegrationTests(unittest.TestCase):
         self.assertEqual(json.loads((first_run_dir / "run.json").read_text(encoding="utf-8"))["run_id"], first_run_id)
         from fpga_flow import __version__
         self.assertEqual(engine.store.read_run_record(first_run_id)["fpga_flow_version"], __version__)
-        self.assertEqual(__version__, "2.0.0")
+        self.assertEqual(__version__, "2.0.1")
         self.assertEqual(json.loads((first_run_dir / "command.json").read_text(encoding="utf-8"))["argv"][0], sys.executable)
         self.assertEqual((self.root / "out/counter.txt").read_text(encoding="utf-8"), "1")
         second = engine.build("hardware")

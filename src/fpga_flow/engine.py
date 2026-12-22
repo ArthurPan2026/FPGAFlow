@@ -1739,10 +1739,33 @@ class FlowEngine:
                     "target": selected_target, "stages": completed}
 
     def validate(self, suite: str, *, force: bool = False, target: str | None = None,
-                 allow_side_effects: bool = False, wait_lock: bool = False) -> dict[str, Any]:
+                 allow_side_effects: bool = False, wait_lock: bool = False,
+                 budget_id: str | None = None, budget_seconds: int | None = None,
+                 full_reason: str | None = None) -> dict[str, Any]:
+        from .decision import dispatch_policy, prepare
+        from .decision_run import execute
+        if suite not in self.profile.suites:
+            raise FlowError("FLOW-SUITE-UNKNOWN", f"未知验证套件 {suite!r}")
+        guarded = set(dispatch_policy(self.profile).get("guard_stages", ()))
+        requested = topological_order(self.profile, self.profile.suites[suite])
+        if full_reason is not None and (not full_reason.strip() or budget_id is not None):
+            raise FlowError("FLOW-SCOPE", "A full regression needs a reason and cannot replace a budgeted request")
+        if budget_seconds is not None and not budget_id:
+            raise FlowError("FLOW-BUDGET", "Supply --budget-id to share a time limit")
+        if budget_id is not None:
+            if force or allow_side_effects or wait_lock or target not in (None, self.profile.default_target):
+                raise FlowError("FLOW-BUDGET", "Budgeted validation requires default target and bounded options")
+            limits = {"budget_id":budget_id, "jobs":2}
+            if budget_seconds is not None:
+                limits["budget_seconds"] = budget_seconds
+            plan = prepare(self, [], goal="quick-validation", limits=limits, task_id=None,
+                           stages=[], suites=[suite], rationale="validate " + suite)
+            if plan["status"] != "ready":
+                return plan
+            return execute(self, plan, None)
+        if guarded.intersection(requested) and full_reason is None:
+            raise FlowError("FLOW-BUDGET", "Use --budget-id ID or request --full-reason TEXT for explicit regression")
         with self._mutation_guard("validate", wait_lock=wait_lock):
-            if suite not in self.profile.suites:
-                raise FlowError("FLOW-SUITE-UNKNOWN", f"未知验证套件 {suite!r}")
             selected_target = self._target(target)
             suite_stages = self.profile.suites[suite]
             order = topological_order(self.profile, suite_stages)
@@ -1759,6 +1782,7 @@ class FlowEngine:
             )
             self._record_validations(results)
             return {"status": "succeeded", "operation": "validate", "suite": suite,
+                    **({"full_reason":full_reason} if full_reason else {}),
                     "project": self.profile.project_name, "target": selected_target, "stages": results}
 
     def _deploy_stages(self, target: str) -> list[str]:

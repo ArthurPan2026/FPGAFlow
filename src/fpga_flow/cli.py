@@ -271,6 +271,9 @@ def build_parser() -> argparse.ArgumentParser:
     validate = subparsers.add_parser("validate", help="运行配置的验证套件")
     common(validate)
     mutating(validate)
+    validate.add_argument("--budget-id", help="Use one shared budget across bounded validation calls")
+    validate.add_argument("--budget-seconds", type=int, help="Initial time allowance, default 300 seconds")
+    validate.add_argument("--full-reason", help="Record why a direct unbudgeted regression is required")
     validate.add_argument("--suite", required=True, help="fpga-flow.toml 中的套件名称")
     validate.add_argument("--force", action="store_true", help="强制运行确定性测试阶段")
     validate.add_argument("--target", help="目标 profile 标识")
@@ -554,6 +557,17 @@ def _human(result: dict[str, Any], action: str) -> None:
         print(f"  源文件={result.get('source_count', 0)}，测试台={result.get('test_count', 0)}")
     else:
         print(f"{action}：{_human_label(result.get('status'))} 目标={result.get('target') or '-'}")
+        if action == "validate":
+            if result.get("reason") or result.get("blockers"):
+                print("  ", result.get("reason") or result["blockers"])
+            if "remaining_seconds" in result:
+                print(f"  剩余预算 {result['remaining_seconds']:.2f} s")
+            for name, cost in result.get("deferred", {}).items():
+                print(f"  延期 {name}，预计 {cost['seconds']:.2f} s，依据 {cost['source']}")
+            for name, row in result.get("results", {}).items():
+                print(f"  {name}  {row.get('status')}  cache={row.get('cache_hit')}  id={row.get('id')}")
+            if result.get("full_reason"):
+                print("  完整回归理由", result["full_reason"])
         for stage in result.get("stages", []):
             label = "缓存命中" if stage.get("cache_hit") else _human_label(stage.get("status", "unknown"))
             print(f"  阶段 {stage.get('stage')}：{label}，运行={stage.get('run_id', '-')}")
@@ -1028,6 +1042,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                                   wait_lock=args.wait_lock)
         elif args.action == "validate":
             result = engine.validate(args.suite, force=args.force, target=args.target,
+                                     budget_id=args.budget_id, budget_seconds=args.budget_seconds,
+                                     full_reason=args.full_reason,
                                      allow_side_effects=args.allow_side_effects,
                                      wait_lock=args.wait_lock)
         elif args.action == "deploy":

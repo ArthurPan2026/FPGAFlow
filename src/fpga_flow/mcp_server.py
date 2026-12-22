@@ -313,6 +313,12 @@ def create_server(config_path: str | Path):
         return _json(_load_engine(project_config).doctor(stage=stage, suite=suite))
 
     @server.tool()
+    def validate_bounded(suite: str, budget_id: str, budget_seconds: int = 300) -> str:
+        """Run a reviewed validation suite under a shared budget without deployment."""
+        return _json(_load_engine(project_config).validate(suite, budget_id=budget_id,
+                                                          budget_seconds=budget_seconds))
+
+    @server.tool()
     def plan(mode: str = "fast", version: str | None = None, target: str | None = None,
              changed_paths: list[str] | None = None, base_revision: str | None = None,
              additional_stages: list[str] | None = None, additional_suites: list[str] | None = None,

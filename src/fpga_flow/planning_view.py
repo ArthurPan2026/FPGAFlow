@@ -66,7 +66,8 @@ def telemetry(nodes, jobs, memory):
     hits = []
     for n in nodes:
         uid = n["id"]
-        costs[uid] = {k:n[k] for k in ("prior","samples","hits","estimate_seconds","eligibility") if k in n}
+        costs[uid] = {k:n[k] for k in ("prior","samples","hits","estimate_seconds","eligibility",
+                                      "cost_source","covers") if k in n}
         if n.get("reuse_only") or n.get("hits",{}).get("run"):
             hits.append(uid)
             estimates[uid] = 0

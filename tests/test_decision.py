@@ -50,6 +50,65 @@ class DecisionTests(unittest.TestCase):
     def plan(self,*changes,**limits):
         return plan_iteration(self.engine,changed_paths=["work.sv",*changes],additional_suites=["all"],limits=limits)
 
+    def test_bounded_validate_refuses_before_launch(self):
+        from fpga_flow.engine import FlowError
+        self.config["dispatch"] = {"guard_stages":["smoke"]}
+        self.config["stages"]["smoke"].update(cold_seconds=90, covers=["boot"])
+        self.save()
+        with patch("fpga_flow.decision_run._one") as launch:
+            with self.assertRaises(FlowError):
+                self.engine.validate("quick")
+            with self.assertRaises(FlowError):
+                self.engine.validate("quick", full_reason="  ")
+            result = self.engine.validate("quick", budget_id="test", budget_seconds=10)
+            self.assertEqual(result["status"], "incomplete")
+            self.assertEqual(result["deferred"]["smoke"]["covers"], ["boot"])
+            self.assertFalse(result["commands_launched"])
+            launch.assert_not_called()
+        with patch.object(self.engine, "_execute_schedule", return_value=[]):
+            self.assertEqual(self.engine.validate("quick", full_reason="release review")["full_reason"],
+                             "release review")
+
+    def test_budget_shared_with_fast_plan_and_no_rationale_reset(self):
+        from fpga_flow.decision import prepare
+        self.config["dispatch"] = {"guard_stages":["smoke"]}
+        self.config["stages"]["smoke"]["cold_seconds"] = 1
+        self.save()
+        with patch("fpga_flow.decision_run._one",return_value={"status":"passed"}) as launch:
+            first = self.engine.validate("quick",budget_id="daily",budget_seconds=10)
+            self.assertEqual(first["status"],"passed")
+            self.config["stages"]["smoke"]["cold_seconds"] = 11
+            self.save()
+            other = prepare(self.engine, [], goal="quick-validation", task_id=None,
+                            limits={"budget_id":"daily","budget_seconds":300},
+                            stages=[], suites=["quick"], rationale="second request")
+            second = execute_iteration_plan(self.engine,other["plan_id"])
+            self.assertLessEqual(second["remaining_seconds"],10)
+            self.assertEqual(second["status"],"incomplete")
+            self.assertEqual(launch.call_count,1)
+
+    def test_guarded_fast_execution_requires_shared_account(self):
+        from fpga_flow.decision import prepare
+        from fpga_flow import knowledge
+        self.assertIn("仿真预算", knowledge.query("show", "BUILD-017")["item"]["title"])
+        self.config["dispatch"] = {"guard_stages":["smoke"]}
+        self.config["stages"]["smoke"]["cold_seconds"] = 1
+        self.save()
+        plan = prepare(self.engine, [], goal="quick-validation", task_id=None,
+                       limits={}, stages=[], suites=["quick"], rationale="check")
+        result = execute_iteration_plan(self.engine, plan["plan_id"])
+        self.assertFalse(result["commands_launched"])
+        self.assertIn("--budget-id", result["reason"])
+
+    def test_estimates_ignore_cache_and_failures(self):
+        from fpga_flow.decision import admission_cost
+        rows = [dict(status="succeeded",elapsed_seconds=i) for i in range(1,11)]
+        rows.extend([dict(status="failed",elapsed_seconds=999),
+                     dict(status="succeeded",cache_hit=True,elapsed_seconds=999)])
+        self.assertEqual(admission_cost(rows,{}),(9,"p90"))
+        self.assertEqual(admission_cost(rows[:2],{}),(2,"observed-max"))
+        self.assertEqual(admission_cost([],{"cold_seconds":80}),(80,"cold"))
+
     def test_requires_every_action_and_every_changed_path(self):
         self.assertIn("implementation-budget",self.plan()["blockers"])
         p=self.plan("unknown.sv",max_implementations=1)

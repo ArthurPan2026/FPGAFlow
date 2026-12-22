@@ -1,6 +1,6 @@
 # FPGAFlow
 
-**FPGA Engineering for AI Agents**　·　`V2.0.0`　·　`Python ≥ 3.15`　·　[Apache-2.0](LICENSE)
+**FPGA Engineering for AI Agents**　·　`V2.0.1`　·　`Python ≥ 3.15`　·　[Apache-2.0](LICENSE)
 
 [![CI](https://github.com/ArthurPan2026/FPGAFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/ArthurPan2026/FPGAFlow/actions/workflows/ci.yml)
 [![Documentation](https://github.com/ArthurPan2026/FPGAFlow/actions/workflows/documentation.yml/badge.svg)](https://github.com/ArthurPan2026/FPGAFlow/actions/workflows/documentation.yml)
@@ -12,6 +12,8 @@
 ![工程师和智能体共享工程清单、执行引擎与验证记录](docs/figures/platform.zh-CN.svg)
 
 [可编辑平台图](docs/figures/platform.zh-CN.drawio) · [系统架构](docs/architecture.zh-CN.md) · [从一次请求读懂源码](docs/walkthrough.zh-CN.md)
+
+**V2.0.1**　用同一预算编号串联多次验证。平台会在启动昂贵测试前核对剩余时间，并列出延期项和未完成的构建。[调度策略](docs/agent-workflow.zh-CN.md) · [版本记录](CHANGELOG.zh-CN.md)
 
 ## 为什么需要 FPGAFlow
 
@@ -67,7 +69,7 @@ python examples/offline_review.py
 ```
 
 ```json
-{"version":"2.0.0","unknown":"incomplete","forwarded":"passed","budget":"blocked","required":3,"signoff":false}
+{"version":"2.0.1","unknown":"incomplete","forwarded":"passed","budget":"blocked","required":3,"signoff":false}
 ```
 
 [示例程序](examples/offline_review.py)先检查一次同地址读写。下一拍读到未知值时，证据不足，返回 `incomplete`。读到刚写入的值时，写入转发检查通过。最后把上例的预算收紧至两次，三项实现无法全部安排，预期结果为 `blocked`。程序没有执行硬件签核。

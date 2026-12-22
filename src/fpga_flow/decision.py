@@ -212,6 +212,39 @@ def _check_capability(root, stage, cap, blocked):
     return scripts
 
 
+def dispatch_policy(profile):
+    path = profile.root / "verification.json"
+    if not path.is_file():
+        return {}
+    policy = _read(profile.root, path.name)
+    if "dispatch" not in policy:
+        return {}
+    caps = capabilities(profile.root)
+    dispatch = policy["dispatch"]
+    for key in ("guard_stages", "separate_builds"):
+        for name in dispatch.get(key, ()):
+            if name not in profile.stages or (key == "separate_builds" and profile.stages[name].kind != "build"):
+                raise IterationError(f"Invalid {key} stage: {name}")
+            if key == "guard_stages" and not caps.get(name, {}).get("cold_seconds"):
+                raise IterationError(f"Missing cold cost for {name}")
+    for name in dispatch.get("focus_rules", ()):
+        if not profile.iteration_policy.get("rules", {}).get(name, {}).get("suites"):
+            raise IterationError(f"Missing mandatory suite for focus rule: {name}")
+    return dispatch
+
+
+def admission_cost(records, cap):
+    """Use conservative observed costs for planning. Never treat a cache hit as a timing sample."""
+    samples = sorted(r["elapsed_seconds"] for r in records
+                     if r.get("status") == "succeeded" and not r.get("cache_hit")
+                     and type(r.get("elapsed_seconds")) in (int, float) and r["elapsed_seconds"] > 0)
+    if not samples:
+        return cap.get("cold_seconds"), "cold"
+    if len(samples) < 5:
+        return max(samples), "observed-max"
+    return samples[(9 * len(samples) - 1) // 10], "p90"
+
+
 def stage_nodes(engine, required, args, blocked):
     if not required:
         return [], {}
@@ -239,11 +272,14 @@ def stage_nodes(engine, required, args, blocked):
         records = [r for r in engine.store.list_runs(stage=name, limit=64)
                    if r.get("target") == (stage.target or profile.default_target)]
         history = summarize(records)
+        estimate, source = admission_cost(records, cap)
         hit = engine._cache_state(name, target=stage.target or profile.default_target)[0]
         nodes.append(dict(id="stage/"+name, kind="stage", stage=name, action=action, scripts=scripts,
                           workers=cap.get("workers", 1),
                           needs=["stage/"+d for d in stage.needs], reserve_mib=resource, reuse_only=hit,
-                          estimate_seconds=0 if hit else history["successful_median_seconds"],
+                          estimate_seconds=0 if hit else estimate,
+                          cost_source="cache" if hit else source,
+                          covers=cap.get("covers", []),
                           samples=history["successful_samples"]))
     if sum(n["action"]=="ooc" and not n["reuse_only"] for n in nodes) > args["max_implementations"]:
         blocked.append("implementation-budget")
@@ -270,6 +306,19 @@ def _selection(engine, paths, goal, args, stages, suites):
     uncovered = set(paths) - bound
     remaining = _scope(profile, sorted(uncovered), {"linked_files": []})
     suggested = impact["candidate_suites"] if goal == "regression" else remaining["candidate_suites"]
+    dispatch = dispatch_policy(profile)
+    if dispatch and goal in ("quick-validation", "diagnose"):
+        # Exclude advisory fan-out per path. A second changed path can still
+        # require the same suite, as can an explicit request or a mandatory rule.
+        focused = set(dispatch.get("focus_rules", ()))
+        other = [p for p in sorted(uncovered)
+                 if not focused.intersection(_scope(profile, [p], {"linked_files":[]})["matching_rules"])]
+        narrowed = _scope(profile, other, {"linked_files":[]})["candidate_suites"]
+        impact["deferred_advisory"] = sorted(set(suggested) - set(narrowed) - explicit)
+        suggested = narrowed
+        separate = required.intersection(dispatch.get("separate_builds", ())) - set(stages)
+        required.difference_update(separate)
+        impact["separate_builds"] = sorted(separate)
     # Explicit requirements survive a simulator match. Never expand every owning suite.
     selected_suites = explicit | set(suggested)
     if selected_suites - profile.suites.keys():
@@ -280,6 +329,8 @@ def _selection(engine, paths, goal, args, stages, suites):
         raise IterationError(f"Unknown stages: {sorted(required - profile.stages.keys())}")
     blocked = []
     closure = set(topological_order(profile, sorted(required))) if required else set()
+    if "separate_builds" in impact:
+        impact["separate_builds"] = sorted(set(impact["separate_builds"]) - closure)
     if args["proof_variant"]:
         from .proof import inputs
         config = _read(root, args["proof_campaign"])
@@ -381,7 +432,9 @@ def _build(engine, paths, *, goal, limits, task_id, stages, suites, rationale):
     # Timings describe a preview only. Do not issue new approvals or change
     # execution identity when the estimator acquires more samples.
     dry = [{k:v for k,v in node.items() if k not in (
-        "estimate_seconds","hits","samples","prior","eligibility")} for node in nodes]
+        "estimate_seconds","hits","samples","prior","eligibility","cost_source")} for node in nodes]
+    if impact.get("separate_builds"):
+        summary["remaining"].extend("stage/" + s for s in impact["separate_builds"])
     identity = {
         "schema_version":4, "mode":"fast", "goal":goal, "limits":args,
         "diagnostic_only":args["diagnostic_only"], **summary,
