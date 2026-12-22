@@ -90,7 +90,7 @@ class DecisionTests(unittest.TestCase):
     def test_guarded_fast_execution_requires_shared_account(self):
         from fpga_flow.decision import prepare
         from fpga_flow import knowledge
-        self.assertIn("仿真预算", knowledge.query("show", "BUILD-017")["item"]["title"])
+        self.assertIn("仿真预算", knowledge.query("show", "BUILD-018")["item"]["title"])
         self.config["dispatch"] = {"guard_stages":["smoke"]}
         self.config["stages"]["smoke"]["cold_seconds"] = 1
         self.save()
