@@ -72,6 +72,9 @@ def build_parser() -> argparse.ArgumentParser:
         sub.add_argument("--wait-lock", action="store_true",
                          help="项目输出目录被占用时等待；默认立即报告锁持有者")
 
+    manuals = subparsers.add_parser("manuals", help="通过独立 FPGADocs 构建手册审阅稿，不运行 FPGA 工具")
+    manuals.add_argument("manifest", type=Path)
+    manuals.add_argument("--out", type=Path, required=True)
     inventory = subparsers.add_parser("inventory", help="解析项目配置与 Vivado XPR 并生成源码清单")
     common(inventory)
     mutating(inventory)
@@ -844,6 +847,14 @@ def _pre_engine_action(args: argparse.Namespace) -> int | None:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.action == "manuals":
+        import shutil
+        import subprocess
+        exe = shutil.which("fpgadocs")
+        if not exe:
+            parser.error("Install FPGADocs separately and add its entry point to PATH")
+        return subprocess.run([exe, str(args.manifest.resolve()), "--out", str(args.out.resolve())],
+                              check=False).returncode
     if args.reuse_installed and (not args.workspace or args.action not in {"plan", "run"}):
         parser.error("--reuse-installed requires a workspace plan or run")
     if args.action in {"ip", "knowledge", "skill"}:
